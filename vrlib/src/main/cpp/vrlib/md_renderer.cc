@@ -884,7 +884,7 @@ private:
         // 计算MVP矩阵：Projection × View × Model
         float mv_matrix[16];
         MultiplyMatrix(mv_matrix, combined_view, model_matrix);
-        MultiplyMatrix(resultMvp, eye_projection, mv_matrix);
+        MultiplyMatrix(resultMvp, mv_matrix, eye_projection);
     }
 
     int OnSurfaceIdChanged(uint64_t surface_id) {
