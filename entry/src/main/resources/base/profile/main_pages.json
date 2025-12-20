@@ -1,0 +1,11 @@
+{
+  "src": [
+    "pages/DemoPage",
+    "pages/VideoPlayerPage",
+    "pages/BitmapPlayerPage",
+    "pages/CubemapPlayerPage",
+    "pages/IjkPlayerDemoPage",
+    "pages/RecyclerViewDemoPage",
+    "pages/Index"
+  ]
+}
