@@ -570,8 +570,6 @@ private:
                 UpdateMVPMatrixFromTouch();
                 mvp_matrix_dirty_ = false;
                 
-                // 普通模式：使用projection_matrix_ × view_matrix_
-                MultiplyMatrix(current_mvp_matrix_, projection_matrix_, view_matrix_);
             }
             std::copy(current_mvp_matrix_, current_mvp_matrix_ + 16, mvp);
         }
@@ -1298,10 +1296,6 @@ private:
         
         MultiplyMatrix(view_matrix_, camera_matrix, combined_rotation);
         
-        // 如果不在VR模式，同时更新current_mvp_matrix_（普通模式使用）
-        if (!vr_config_.enabled) {
-            MultiplyMatrix(current_mvp_matrix_, projection_matrix_, view_matrix_);
-        }
     }
     
     // 矩阵工具函数
