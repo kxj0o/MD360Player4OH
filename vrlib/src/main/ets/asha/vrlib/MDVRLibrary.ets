@@ -191,12 +191,88 @@ export class MDVRLibrary {
     return null;
   }
 
+
   /**
-   * 获取 NAPI 实例（用于直接调用 C++ 侧的 OpenGL 方法）
-   * 注意：此方法主要用于高级功能，一般不需要直接使用
+   * 设置视口
+   * @param x 视口左上角 X 坐标
+   * @param y 视口左上角 Y 坐标
+   * @param width 视口宽度
+   * @param height 视口高度
    */
-  public getNapi(): MD360Player | null {
-    return this.mNapi;
+  public setViewport(x: number, y: number, width: number, height: number): void {
+    if (this.mNapi && typeof this.mNapi.setViewport === 'function') {
+      this.mNapi.setViewport(x, y, width, height);
+    }
+  }
+
+  /**
+   * 设置 VR 模式是否启用
+   * @param enabled 是否启用 VR 模式
+   * @returns 返回操作结果，0 表示成功
+   */
+  public setVRModeEnabled(enabled: boolean): number {
+    if (this.mNapi && typeof this.mNapi.setVRModeEnabled === 'function') {
+      return this.mNapi.setVRModeEnabled(enabled);
+    }
+    return -1;
+  }
+
+  /**
+   * 检查是否支持陀螺仪
+   * @returns 是否支持陀螺仪
+   */
+  public isGyroSupported(): boolean {
+    if (this.mNapi && typeof this.mNapi.isSupport === 'function') {
+      return this.mNapi.isSupport();
+    }
+    return false;
+  }
+
+  /**
+   * 开启陀螺仪
+   */
+  public turnOnGyro(): void {
+    if (this.mNapi) {
+      if (typeof this.mNapi.turnOnGyro === 'function') {
+        this.mNapi.turnOnGyro();
+      }
+      if (typeof this.mNapi.turnOnInGL === 'function') {
+        this.mNapi.turnOnInGL();
+      }
+      if (typeof this.mNapi.onResume === 'function') {
+        this.mNapi.onResume();
+      }
+    }
+  }
+
+  /**
+   * 关闭陀螺仪
+   */
+  public turnOffGyro(): void {
+    if (this.mNapi) {
+      if (typeof this.mNapi.turnOffGyro === 'function') {
+        this.mNapi.turnOffGyro();
+      }
+      if (typeof this.mNapi.turnOffInGL === 'function') {
+        this.mNapi.turnOffInGL();
+      }
+      if (typeof this.mNapi.onPause === 'function') {
+        this.mNapi.onPause();
+      }
+    }
+  }
+
+  /**
+   * 更新陀螺仪数据
+   * @param x 四元数 X 分量
+   * @param y 四元数 Y 分量
+   * @param z 四元数 Z 分量
+   * @param w 四元数 W 分量
+   */
+  public updateGyroData(x: number, y: number, z: number, w: number): void {
+    if (this.mNapi && typeof this.mNapi.updateGyroData === 'function') {
+      this.mNapi.updateGyroData(x, y, z, w);
+    }
   }
   
   private startLoop(): void {
