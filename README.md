@@ -4,6 +4,15 @@
 
 MD360Player 是一个轻量级的开源库，主要用于在移动平台上渲染 360 度全景视频，提供沉浸式的 VR 体验。核心功能主要有：360 度全景视频渲染：将普通视频转换为全景视图，支持通过移动设备（如手机、平板）观看全景内容、兼容 VR 设备，增强沉浸感、支持触摸控制、陀螺仪控制，用户可自由切换视角等
 
+## 下载安装
+
+```
+ohpm install @ohos/md360player
+```
+
+OpenHarmony ohpm
+环境配置等更多内容，请参考[如何安装 OpenHarmony ohpm 包](https://gitcode.com/openharmony-tpc/docs/blob/master/OpenHarmony_har_usage.md)。
+
 #### 源码下载
   ```
   git clone https://gitee.com/openharmony-tpc-incubate/md360player.git
@@ -106,8 +115,8 @@ this.videoCallback.setStateCallback(new PlaybackStateCallbackImpl(this));
 切换显示模式（普通 / VR）：
   ```
 this.vrLibrary.switchDisplayMode(this.vrContext, mode);
-const napi = this.vrLibrary.getNapi();
-napi.setVRModeEnabled(mode === MDVRLibrary.DISPLAY_MODE_GLASS);
+const isVRMode = mode === MDVRLibrary.DISPLAY_MODE_GLASS;
+this.vrLibrary.setVRModeEnabled(isVRMode);
   ```
 切换交互模式（触摸 / 陀螺仪）：
   ```
@@ -116,14 +125,10 @@ this.updateGyroStateByInteractiveMode(mode);
   ```
 9.  OpenGL 功能控制（Viewport）
 
-通过 MD360Player（NAPI）直接调用 OpenGL 设置。
+通过 MDVRLibrary 的封装方法调用 OpenGL 设置。
   ```
-const napi = this.vrLibrary.getNapi();
-
 // Viewport
-napi.setViewport(x, y, w, h);
-
-
+this.vrLibrary.setViewport(x, y, w, h);
   ```
 10.   页面销毁，释放资源
 
@@ -157,24 +162,46 @@ XComponent().onDestroy(() => {
   ```
 ### 接口说明
 
-| 接口                                                                                              | 输入                                                                 | 输出                  | 说明与使用位置                                                                |
-|-------------------------------------------------------------------------------------------------|--------------------------------------------------------------------|---------------------|------------------------------------------------------------------------|
-| MDVRLibrary.with(context).displayMode().interactiveMode().asVideo(callback).build(controller)   | Context、显示/交互模式、IOnSurfaceReadyCallback、XComponentController       | boolean             | 初始化 VR 播放实例，在initVR中创建vrLibrary。                                       |
-| vrLibrary.onSurfaceReady(surfaceId)                                                             | string surfaceId                                                   | void                | 将 XComponent 的 surface 传给 VR 底层，在initVR。                               |
-| vrLibrary.onDestroy()                                                                           | 无                                                                  | void                | 页面销毁时释放资源，XComponent.onDestroy中调用。                                     |
-| vrLibrary.onDrag(distanceX, distanceY)                                                          | number,number                                                      | void                | 触摸拖拽时更新视角，在PanGestureonActionUpdate中。                                  |
-| vrLibrary.getVideoSurfaceId()                                                                   | 无                                                                  | string              | 从 NAPI取视频渲染surfaceId，在initVR的重试逻辑中。                                    |
-| vrLibrary.setEyePickChangedListener({onHotspotHit})                                             | 监听对象                                                               | void                | 热点命中回调，在setupInfoListeners。                                            |
-| vrLibrary.switchDisplayMode(context, mode)                                                      | Context,number mode                                                | void                | 切换普通/VR显示模式，在switchDisplayMode。                                        |
-| vrLibrary.switchInteractiveMode(context, mode)                                                  | Context,number mode                                                | void                | 切换交互模式，在switchInteractiveMode。                                         |
-| vrLibrary.switchProjectionMode(context, mode)                                                   | Context,number mode                                                | void                | 切换投影模式，在switchProjectionMode。                                          |
-| vrLibrary.getNapi()                                                                             | 无                                                                  | MD360Player         | 取得原生 NAPI句柄，在多处调用getNapi()。                                            |
-| onSurfaceReady(surface)                                                                         | Object surface                                                     | void                | VideoSurfaceCallback实现，供asVideo(...)传入，Surface就绪时回调。                   |
-| new Context()                                                                                   | 无                                                                  | Context             | 在initVR中创建并传入MDVRLibrary.with(...)。                                    |
-| setViewport(x, y, w, h)                                                                         | number, number, number, number                                     | void                | 视口设置：initViewport、toggleViewport、resetViewport、resetAllOpenGLSettings。 |
-| setVRModeEnabled(enabled)                                                                       | boolean                                                            | number              | 切换VR 模式：switchDisplayMode中调用。                                          |
-| turnOnGyro()/turnOffGyro()                                                                      | 无                                                                  | void                | 启停陀螺仪：updateGyroStateByInteractiveMode。                                |
-| turnOnInGL()/turnOffInGL()                                                                      | 无                                                                  | void                | GL 侧启停：updateGyroStateByInteractiveMode。                               |
-| onResume()/onPause()                                                                            | 无                                                                  | void                | 生命周期同步：updateGyroStateByInteractiveMode。                               |
-| isSupport()                                                                                     | 无                                                                  | boolean             | 检测设备陀螺仪支持：switchInteractiveMode。                                       |
-| updateGyroData(quatX, quatY, quatZ, quatW)                                                      | 四元数                                                                | void                | 把传感器四元数喂给 C++：startGyroSensor回调中。                                      |
+| 接口                                                                                            | 输入                                                                 | 输出                  | 说明与使用位置                                                                |
+|-----------------------------------------------------------------------------------------------|--------------------------------------------------------------------|---------------------|------------------------------------------------------------------------|
+| MDVRLibrary.with(context).displayMode().interactiveMode().asVideo(callback).build(controller) | Context、显示/交互模式、IOnSurfaceReadyCallback、XComponentController       | boolean             | 初始化 VR 播放实例，在initVR中创建vrLibrary。                                       |
+| vrLibrary.onSurfaceReady(surfaceId)                                                           | string surfaceId                                                   | void                | 将 XComponent 的 surface 传给 VR 底层，在initVR。                               |
+| vrLibrary.onDestroy()                                                                         | 无                                                                  | void                | 页面销毁时释放资源，XComponent.onDestroy中调用。                                     |
+| vrLibrary.onDrag(distanceX, distanceY)                                                        | number,number                                                      | void                | 触摸拖拽时更新视角，在PanGestureonActionUpdate中。                                  |
+| vrLibrary.getVideoSurfaceId()                                                                 | 无                                                                  | string              | 从 NAPI取视频渲染surfaceId，在initVR的重试逻辑中。                                    |
+| vrLibrary.setEyePickChangedListener({onHotspotHit})                                           | 监听对象                                                               | void                | 热点命中回调，在setupInfoListeners。                                            |
+| vrLibrary.switchDisplayMode(context, mode)                                                    | Context,number mode                                                | void                | 切换普通/VR显示模式，在switchDisplayMode。                                        |
+| vrLibrary.switchInteractiveMode(context, mode)                                                | Context,number mode                                                | void                | 切换交互模式，在switchInteractiveMode。                                         |
+| vrLibrary.switchProjectionMode(context, mode)                                                 | Context,number mode                                                | void                | 切换投影模式，在switchProjectionMode。                                          |
+| vrLibrary.setViewport(x, y, width, height)                                                    | number, number, number, number                                     | void                | 设置视口：initViewport、toggleViewport中调用。                                  |
+| vrLibrary.setVRModeEnabled(enabled)                                                           | boolean                                                            | number              | 切换VR模式：switchDisplayMode中调用。                                           |
+| vrLibrary.isGyroSupported()                                                                   | 无                                                                  | boolean             | 检测设备陀螺仪支持：switchInteractiveMode中调用。                                 |
+| vrLibrary.turnOnGyro()                                                                        | 无                                                                  | void                | 开启陀螺仪（包含 turnOnGyro、turnOnInGL、onResume）：updateGyroStateByInteractiveMode。 |
+| vrLibrary.turnOffGyro()                                                                       | 无                                                                  | void                | 关闭陀螺仪（包含 turnOffGyro、turnOffInGL、onPause）：updateGyroStateByInteractiveMode。 |
+| vrLibrary.updateGyroData(x, y, z, w)                                                          | number, number, number, number                                     | void                | 更新陀螺仪数据（四元数）：startGyroSensor回调中调用。                                |
+| vrLibrary.onSurfaceReady(surface)                                                             | Object surface                                                     | void                | VideoSurfaceCallback实现，供asVideo(...)传入，Surface就绪时回调。                   |
+| new Context()                                                                                 | 无                                                                  | Context             | 在initVR中创建并传入MDVRLibrary.with(...)。                                    |
+
+### 约束与限制
+在下述版本验证通过：
+DevEco Studio 版本：DevEco Studio 5.0.0 Release, OpenHarmony SDK:5.0.0(12)。
+
+## 目录结构
+
+````
+|---- md360player 
+|     |---- entry  # 示例代码文件夹
+|     |---- vrlib  # md360player 库文件夹
+|			|---- src/main/cpp  # native模块
+|                  |----- napi # napi实现代码目录
+|                  |----- types     # 对外接口函数目录
+|     |---- README.md  # 使用方法说明
+````
+
+## 贡献代码
+
+使用过程中发现任何问题都可以提 [Issue](https://gitee.com/openharmony-tpc-incubate/md360player/issues) 给组件，当然，也非常欢迎给发 [PR](https://gitee.com/openharmony-tpc-incubate/md360player/pulls)
+
+## 开源协议
+
+本项目基于 [Apache License 2.0](https://gitee.com/openharmony-tpc-incubate/md360player/blob/master/LICENSE) ，请自由地享受和参与开源。
