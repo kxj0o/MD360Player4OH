@@ -6,7 +6,7 @@
   "author": "",
   "license": "",
   "dependencies": {
-    "vrlib": "file:../vrlib"
+    "@ohos/md360player": "file:../vrlib"
   }
 }
 
