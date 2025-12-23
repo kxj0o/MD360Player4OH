@@ -4,15 +4,11 @@
  * 从 DemoPage 跳转过来，播放指定的视频
  */
 
-import { MDVRLibrary, IOnSurfaceReadyCallback, Context, MDDirectorCamUpdate } from 'vrlib';
-// 注意：MDHitEvent 未从 vrlib 主入口导出，需要直接使用接口类型
-// 根据 IEyePickListener2 接口，onHotspotHit 接收 MDHitEvent 参数
-import { MD360Player } from 'libmd360player.so';
+import { MDVRLibrary, IOnSurfaceReadyCallback, Context } from '@ohos/md360player';
 import { media } from '@kit.MediaKit';
 import { fileIo as fs } from '@kit.CoreFileKit';
 import { common } from '@kit.AbilityKit';
 import { window } from '@kit.ArkUI';
-import { display } from '@kit.ArkUI';
 import { router } from '@kit.ArkUI';
 import { promptAction } from '@kit.ArkUI';
 import sensor from '@ohos.sensor';
@@ -850,20 +846,12 @@ struct VideoPlayerPage {
   }
 
   /**
-   * 获取 NAPI 实例
-   */
-  private getNapi(): MD360Player | null {
-    return this.vrLibrary?.getNapi() || null;
-  }
-
-  /**
    * 初始化视口（页面加载时自动启用）
    */
   private initViewport(): void {
-    const napi: MD360Player | null = this.getNapi();
-    if (!napi) {
-      console.warn('VideoPlayerPage: NAPI not ready yet, will retry viewport setup');
-      // 如果 NAPI 还没准备好，延迟重试
+    if (!this.vrLibrary) {
+      console.warn('VideoPlayerPage: VR Library not ready yet, will retry viewport setup');
+      // 如果 VR Library 还没准备好，延迟重试
       setTimeout(() => {
         this.initViewport();
       }, 500);
@@ -882,7 +870,7 @@ struct VideoPlayerPage {
       const viewportX: number = Math.floor((windowWidth - viewportWidth) / 2);
       const viewportY: number = Math.floor((windowHeight - viewportHeight) / 2);
       
-      napi.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+      this.vrLibrary.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
       this.viewportEnabled = true;
       console.log(`VideoPlayerPage: Viewport initialized to (${viewportX}, ${viewportY}, ${viewportWidth}, ${viewportHeight})`);
     }
@@ -892,9 +880,8 @@ struct VideoPlayerPage {
    * 切换视口功能
    */
   private toggleViewport(): void {
-    const napi: MD360Player | null = this.getNapi();
-    if (!napi) {
-      promptAction.showToast({ message: 'NAPI 未初始化', duration: 1000 });
+    if (!this.vrLibrary) {
+      promptAction.showToast({ message: 'VR Library 未初始化', duration: 1000 });
       return;
     }
 
@@ -912,7 +899,7 @@ struct VideoPlayerPage {
         const viewportX: number = Math.floor((windowWidth - viewportWidth) / 2);
         const viewportY: number = Math.floor((windowHeight - viewportHeight) / 2);
         
-        napi.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+        this.vrLibrary.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
         promptAction.showToast({ message: '视口已启用', duration: 1000 });
         console.log(`VideoPlayerPage: Viewport set to (${viewportX}, ${viewportY}, ${viewportWidth}, ${viewportHeight})`);
       }
@@ -924,7 +911,7 @@ struct VideoPlayerPage {
         const mainWindow: window.Window = windowStage.getMainWindowSync();
         const windowWidth: number = mainWindow.getWindowProperties().windowRect.width;
         const windowHeight: number = mainWindow.getWindowProperties().windowRect.height;
-        napi.setViewport(0, 0, windowWidth, windowHeight);
+        this.vrLibrary.setViewport(0, 0, windowWidth, windowHeight);
         promptAction.showToast({ message: '视口已禁用', duration: 1000 });
       }
     }
@@ -958,36 +945,21 @@ struct VideoPlayerPage {
       console.log('VideoPlayerPage: vrLibrary.switchDisplayMode completed');
       
       // 然后调用底层 VR 模式接口
-      console.log('VideoPlayerPage: Getting NAPI instance...');
-      const napi: MD360Player | null = this.getNapi();
-      console.log('VideoPlayerPage: NAPI instance:', !!napi);
+      console.log('VideoPlayerPage: Setting VR mode...');
+      const isVRMode: boolean = mode === MDVRLibrary.DISPLAY_MODE_GLASS;
+      console.log('VideoPlayerPage: Calling setVRModeEnabled with:', isVRMode);
       
-      if (napi) {
-        console.log('VideoPlayerPage: Checking setVRModeEnabled method...');
-        console.log('VideoPlayerPage: setVRModeEnabled exists:', !!napi.setVRModeEnabled);
-        console.log('VideoPlayerPage: setVRModeEnabled is function:', typeof napi.setVRModeEnabled === 'function');
+      try {
+        const result: number = this.vrLibrary.setVRModeEnabled(isVRMode);
+        console.log('VideoPlayerPage: setVRModeEnabled returned:', result);
         
-        if (typeof napi.setVRModeEnabled === 'function') {
-          const isVRMode: boolean = mode === MDVRLibrary.DISPLAY_MODE_GLASS;
-          console.log('VideoPlayerPage: Calling setVRModeEnabled with:', isVRMode);
-          
-          try {
-            const result: number = napi.setVRModeEnabled(isVRMode);
-            console.log('VideoPlayerPage: setVRModeEnabled returned:', result);
-            
-            if (result === 0) {
-              console.log('VideoPlayerPage: ✓ VR mode enabled successfully:', isVRMode);
-            } else {
-              console.warn('VideoPlayerPage: ✗ Failed to set VR mode, result:', result);
-            }
-          } catch (napiError) {
-            console.error('VideoPlayerPage: ✗ Error calling setVRModeEnabled:', napiError);
-          }
+        if (result === 0) {
+          console.log('VideoPlayerPage: ✓ VR mode enabled successfully:', isVRMode);
         } else {
-          console.warn('VideoPlayerPage: ✗ setVRModeEnabled is not a function on napi');
+          console.warn('VideoPlayerPage: ✗ Failed to set VR mode, result:', result);
         }
-      } else {
-        console.warn('VideoPlayerPage: ✗ NAPI not available, VR mode setting skipped');
+      } catch (napiError) {
+        console.error('VideoPlayerPage: ✗ Error calling setVRModeEnabled:', napiError);
       }
       
       this.currentDisplayMode = mode;
@@ -1023,12 +995,11 @@ struct VideoPlayerPage {
         || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION_WITH_TOUCH;
 
       if (needGyro) {
-        const napi: MD360Player | null = this.getNapi();
-        console.log('MD360_DEBUG switchInteractiveMode: needGyro = true, napi exists =', !!napi);
-        if (napi && typeof napi.isSupport === 'function') {
+        console.log('MD360_DEBUG switchInteractiveMode: needGyro = true, vrLibrary exists =', !!this.vrLibrary);
+        if (this.vrLibrary) {
           try {
-            const support: boolean = napi.isSupport();
-            console.log('MD360_DEBUG switchInteractiveMode: napi.isSupport() =', support);
+            const support: boolean = this.vrLibrary.isGyroSupported();
+            console.log('MD360_DEBUG switchInteractiveMode: isGyroSupported() =', support);
             if (!support) {
               promptAction.showToast({ message: '当前设备不支持陀螺仪', duration: 1500 });
               console.warn('MD360_DEBUG switchInteractiveMode: Gyro is not supported on this device');
@@ -1090,9 +1061,8 @@ struct VideoPlayerPage {
    */
   private updateGyroStateByInteractiveMode(mode: number): void {
     console.log('MD360_DEBUG updateGyroStateByInteractiveMode: start, mode =', mode);
-    const napi: MD360Player | null = this.getNapi();
-    if (!napi) {
-      console.warn('MD360_DEBUG updateGyroStateByInteractiveMode: napi is null');
+    if (!this.vrLibrary) {
+      console.warn('MD360_DEBUG updateGyroStateByInteractiveMode: vrLibrary is null');
       return;
     }
 
@@ -1104,35 +1074,13 @@ struct VideoPlayerPage {
     try {
       if (needGyro) {
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: needGyro = true');
-        if (typeof napi.turnOnGyro === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call turnOnGyro');
-          napi.turnOnGyro();
-        }
-        if (typeof napi.turnOnInGL === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call turnOnInGL');
-          napi.turnOnInGL();
-        }
-        if (typeof napi.onResume === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call onResume');
-          napi.onResume();
-        }
+        this.vrLibrary.turnOnGyro();
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: Gyro turned ON for interactive mode', mode);
         // 启动 HarmonyOS 传感器并通过 NAPI 将四元数喂给 C++ MotionStrategy
         this.startGyroSensor();
       } else {
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: needGyro = false');
-        if (typeof napi.turnOffGyro === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call turnOffGyro');
-          napi.turnOffGyro();
-        }
-        if (typeof napi.turnOffInGL === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call turnOffInGL');
-          napi.turnOffInGL();
-        }
-        if (typeof napi.onPause === 'function') {
-          console.log('MD360_DEBUG updateGyroStateByInteractiveMode: call onPause');
-          napi.onPause();
-        }
+        this.vrLibrary.turnOffGyro();
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: Gyro turned OFF for interactive mode', mode);
         // 关闭传感器订阅
         this.stopGyroSensor();
@@ -1143,7 +1091,7 @@ struct VideoPlayerPage {
   }
 
   /**
-   * 启动陀螺仪（旋转矢量）传感器，并通过 NAPI.updateGyroData 把四元数传给 C++ MotionStrategy
+   * 启动陀螺仪（旋转矢量）传感器，并通过 MDVRLibrary.updateGyroData 把四元数传给 C++ MotionStrategy
    */
   private startGyroSensor(): void {
     if (this.gyroSensorEnabled) {
@@ -1151,9 +1099,8 @@ struct VideoPlayerPage {
       return;
     }
 
-    const napi: MD360Player | null = this.getNapi();
-    if (!napi) {
-      console.warn('MD360_DEBUG GyroSensor: NAPI not ready, cannot start sensor');
+    if (!this.vrLibrary) {
+      console.warn('MD360_DEBUG GyroSensor: VR Library not ready, cannot start sensor');
       return;
     }
 
@@ -1198,7 +1145,7 @@ struct VideoPlayerPage {
         }
 
         // 将四元数传给 C++ 侧 MotionStrategy
-        napi.updateGyroData(x, y, z, w);
+        this.vrLibrary?.updateGyroData(x, y, z, w);
       } catch (e) {
         console.error('VideoPlayerPage: GyroSensor updateGyroData error:', e);
       }
