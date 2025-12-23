@@ -9,11 +9,6 @@
         "arm64-v8a"
       ]
     },
-    "resOptions": {
-      "copyCodeResource": {
-        "enable": false
-      }
-    }
   },
   "buildOptionSet": [
     {
