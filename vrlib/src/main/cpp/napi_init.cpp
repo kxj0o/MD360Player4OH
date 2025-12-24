@@ -122,6 +122,11 @@ static napi_value Constructor(napi_env env, napi_callback_info info) {
                 std::string id(idStr);
                 wrapper->component = nativeXComponent;
                 std::lock_guard<std::mutex> lock(g_wrapper_map_mutex);
+                // 如果已存在相同ID的wrapper，先清理旧的
+                auto existing = g_wrapper_map.find(id);
+                if (existing != g_wrapper_map.end() && existing->second != nullptr) {
+                    MD_LOGW("Constructor: Replacing existing wrapper for ID: %s", id.c_str());
+                }
                 g_wrapper_map[id] = wrapper;
                 MD_LOGI("Constructor: Registered wrapper for XComponent ID: %s", id.c_str());
                 
@@ -170,6 +175,11 @@ static napi_value SetSurfaceId(napi_env env, napi_callback_info info) {
                 if (ret == OH_NATIVEXCOMPONENT_RESULT_SUCCESS) {
                     std::string id(idStr);
                     std::lock_guard<std::mutex> lock(g_wrapper_map_mutex);
+                    // 如果已存在相同ID的wrapper，先清理旧的
+                    auto existing = g_wrapper_map.find(id);
+                    if (existing != g_wrapper_map.end() && existing->second != nullptr) {
+                        MD_LOGW("SetSurfaceId: Replacing existing wrapper for ID: %s", id.c_str());
+                    }
                     g_wrapper_map[id] = wrapper;
                     ret = OH_NativeXComponent_RegisterCallback(nativeXComponent, &g_xcomponent_callback);
                     if (ret == OH_NATIVEXCOMPONENT_RESULT_SUCCESS) {
