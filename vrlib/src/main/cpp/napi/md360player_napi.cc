@@ -89,7 +89,13 @@ napi_value MD360PlayerNapi::NapiCreate(napi_env env, napi_callback_info info) {
 
 void MD360PlayerNapi::NapiDelete(napi_env env, void* finalize_data, void* finalize_hint) {
     auto napi = (MD360PlayerNapi*) finalize_data;
-    delete napi;
+    if (napi != nullptr) {
+        // 确保库资源被正确释放
+        if (napi->library_ != nullptr) {
+            napi->library_->Destroy();
+        }
+        delete napi;
+    }
 }
 
 napi_value MD360PlayerNapi::SetSurfaceIdNapi(napi_env env, napi_callback_info info) {

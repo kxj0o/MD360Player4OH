@@ -13,6 +13,7 @@ static SensorInfo* gSensorInfos = nullptr;
 static int32_t gSensorCount = 0;
 static bool gSensorThreadRunning = false;
 static std::thread gSensorThread;
+static int32_t gActiveSensorCount = 0; // 跟踪激活的传感器数量
 
 // 传感器回调函数指针
 static void (*gSensorEventCallback)(SensorEvent* event) = nullptr;
@@ -122,6 +123,13 @@ int32_t DestroySensorUser(SensorUser* user) {
         gSensorThread.join();
     }
     
+    // 释放传感器信息内存
+    if (gSensorInfos != nullptr) {
+        free(gSensorInfos);
+        gSensorInfos = nullptr;
+        gSensorCount = 0;
+    }
+    
     free(user);
     return 0; // 成功
 }
@@ -164,10 +172,15 @@ int32_t ActivateSensor(SensorUser* user, int32_t sensorTypeId) {
     
     // 启动传感器数据生成线程
     if (!gSensorThreadRunning) {
+        // 如果之前有线程在运行，先等待它结束
+        if (gSensorThread.joinable()) {
+            gSensorThread.join();
+        }
         gSensorThreadRunning = true;
         gSensorThread = std::thread(sensorDataGenerator);
     }
     
+    gActiveSensorCount++;
     return 0; // 成功
 }
 
@@ -175,10 +188,18 @@ int32_t ActivateSensor(SensorUser* user, int32_t sensorTypeId) {
 int32_t DeactivateSensor(SensorUser* user, int32_t sensorTypeId) {
     if (user == nullptr) return -1;
     
-    // 停止传感器线程
-    gSensorThreadRunning = false;
-    if (gSensorThread.joinable()) {
-        gSensorThread.join();
+    // 减少激活的传感器计数
+    if (gActiveSensorCount > 0) {
+        gActiveSensorCount--;
+    }
+    
+    // 只有当所有传感器都停用时，才停止线程
+    if (gActiveSensorCount <= 0 && gSensorThreadRunning) {
+        gSensorThreadRunning = false;
+        if (gSensorThread.joinable()) {
+            gSensorThread.join();
+        }
+        gActiveSensorCount = 0; // 重置计数
     }
     
     return 0; // 成功
