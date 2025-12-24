@@ -1078,6 +1078,16 @@ private:
             glDeleteProgram(program_);
             program_ = 0;
         }
+        // 清理VR shader程序
+        if (vr_program_ != 0) {
+            glDeleteProgram(vr_program_);
+            vr_program_ = 0;
+        }
+        // 清理纹理（必须在EGL context有效时删除）
+        if (texture_id_ != 0) {
+            glDeleteTextures(1, &texture_id_);
+            texture_id_ = 0;
+        }
         
         OnSurfaceIdChanged(0);
         egl_->Terminate();

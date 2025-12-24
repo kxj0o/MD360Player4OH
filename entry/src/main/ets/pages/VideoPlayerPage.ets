@@ -15,6 +15,131 @@ import sensor from '@ohos.sensor';
 import { BusinessError } from '@kit.BasicServicesKit';
 
 /**
+ * 性能测量工具类
+ */
+class PerformanceMonitor {
+  private static callCounts: Map<string, number> = new Map();
+  private static totalDurations: Map<string, number> = new Map();
+  private static maxDurations: Map<string, number> = new Map();
+  private static minDurations: Map<string, number> = new Map();
+
+  /**
+   * 测量函数执行耗时
+   * @param funcName 函数名称
+   * @param func 要执行的函数
+   * @param logEveryN 每N次调用才打印一次日志（用于高频调用，如updateGyroData）
+   * @returns 函数返回值
+   */
+  static measure<T>(funcName: string, func: () => T, logEveryN: number = 1): T {
+    const startTime = Date.now();
+    try {
+      const result = func();
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+      
+      // 更新统计信息
+      const count = (PerformanceMonitor.callCounts.get(funcName) || 0) + 1;
+      PerformanceMonitor.callCounts.set(funcName, count);
+      
+      const total = (PerformanceMonitor.totalDurations.get(funcName) || 0) + duration;
+      PerformanceMonitor.totalDurations.set(funcName, total);
+      
+      const max = Math.max(PerformanceMonitor.maxDurations.get(funcName) || 0, duration);
+      PerformanceMonitor.maxDurations.set(funcName, max);
+      
+      const min = Math.min(PerformanceMonitor.minDurations.get(funcName) || Number.MAX_VALUE, duration);
+      PerformanceMonitor.minDurations.set(funcName, min);
+      
+      // 根据 logEveryN 决定是否打印日志
+      if (count % logEveryN === 0) {
+        const avg = total / count;
+        console.log(`[MD360Player-Perf] ${funcName} 耗时: ${duration}ms | 平均: ${avg.toFixed(2)}ms | 最大: ${max}ms | 最小: ${min}ms | 调用次数: ${count}`);
+      }
+      
+      return result;
+    } catch (error) {
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+      console.error(`[MD360Player-Perf] ${funcName} 执行失败，耗时: ${duration}ms`, error);
+      if (error instanceof Error) {
+        throw error;
+      } else {
+        throw new Error(String(error));
+      }
+    }
+  }
+
+  /**
+   * 测量异步函数执行耗时
+   * @param funcName 函数名称
+   * @param func 要执行的异步函数
+   * @param logEveryN 每N次调用才打印一次日志
+   * @returns Promise<T>
+   */
+  static async measureAsync<T>(funcName: string, func: () => Promise<T>, logEveryN: number = 1): Promise<T> {
+    const startTime = Date.now();
+    try {
+      const result = await func();
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+      
+      // 更新统计信息
+      const count = (PerformanceMonitor.callCounts.get(funcName) || 0) + 1;
+      PerformanceMonitor.callCounts.set(funcName, count);
+      
+      const total = (PerformanceMonitor.totalDurations.get(funcName) || 0) + duration;
+      PerformanceMonitor.totalDurations.set(funcName, total);
+      
+      const max = Math.max(PerformanceMonitor.maxDurations.get(funcName) || 0, duration);
+      PerformanceMonitor.maxDurations.set(funcName, max);
+      
+      const min = Math.min(PerformanceMonitor.minDurations.get(funcName) || Number.MAX_VALUE, duration);
+      PerformanceMonitor.minDurations.set(funcName, min);
+      
+      // 根据 logEveryN 决定是否打印日志
+      if (count % logEveryN === 0) {
+        const avg = total / count;
+        console.log(`[MD360Player-Perf] ${funcName} 耗时: ${duration}ms | 平均: ${avg.toFixed(2)}ms | 最大: ${max}ms | 最小: ${min}ms | 调用次数: ${count}`);
+      }
+      
+      return result;
+    } catch (error) {
+      const endTime = Date.now();
+      const duration = endTime - startTime;
+      console.error(`[MD360Player-Perf] ${funcName} 执行失败，耗时: ${duration}ms`, error);
+      if (error instanceof Error) {
+        throw error;
+      } else {
+        throw new Error(String(error));
+      }
+    }
+  }
+
+  /**
+   * 获取指定函数的统计信息
+   */
+  static getStats(funcName: string): string {
+    const count = PerformanceMonitor.callCounts.get(funcName) || 0;
+    const total = PerformanceMonitor.totalDurations.get(funcName) || 0;
+    const avg = count > 0 ? total / count : 0;
+    const max = PerformanceMonitor.maxDurations.get(funcName) || 0;
+    const min = PerformanceMonitor.minDurations.get(funcName) || 0;
+    return `${funcName}: 调用${count}次, 平均${avg.toFixed(2)}ms, 最大${max}ms, 最小${min}ms`;
+  }
+
+  /**
+   * 打印所有函数的统计信息
+   */
+  static printAllStats(): void {
+    console.log('[MD360Player-Perf] ========== 性能统计汇总 ==========');
+    PerformanceMonitor.callCounts.forEach((count, funcName) => {
+      console.log(`[MD360Player-Perf] ${PerformanceMonitor.getStats(funcName)}`);
+    });
+    console.log('[MD360Player-Perf] =================================');
+  }
+}
+
+/**
  * 播放状态回调接口
  */
 interface IPlaybackStateCallback {
@@ -401,7 +526,11 @@ struct VideoPlayerPage {
         })
         .onDestroy(() => {
           this.videoCallback?.release();
-          this.vrLibrary?.onDestroy();
+          PerformanceMonitor.measure('vrLibrary.onDestroy()', () => {
+            this.vrLibrary?.onDestroy();
+          });
+          // 打印所有性能统计信息
+          PerformanceMonitor.printAllStats();
         })
         .width('100%')
         .height('100%')
@@ -426,7 +555,11 @@ struct VideoPlayerPage {
               if (this.lastPanX !== undefined && this.lastPanY !== undefined) {
                 const distanceX = event.offsetX - this.lastPanX;
                 const distanceY = event.offsetY - this.lastPanY;
-                this.vrLibrary?.onDrag(distanceX, distanceY);
+                if (this.vrLibrary) {
+                  PerformanceMonitor.measure('vrLibrary.onDrag()', () => {
+                    this.vrLibrary!.onDrag(distanceX, distanceY);
+                  });
+                }
                 this.lastPanX = event.offsetX;
                 this.lastPanY = event.offsetY;
               }
@@ -790,17 +923,27 @@ struct VideoPlayerPage {
     this.videoCallback.setStateCallback(playbackCallback);
     
     // 创建并保存 Context 实例，后续切换模式时使用同一个实例
-    this.vrContext = new Context();
-    this.vrLibrary = MDVRLibrary.with(this.vrContext)
-      .displayMode(MDVRLibrary.DISPLAY_MODE_NORMAL)
-      .interactiveMode(MDVRLibrary.INTERACTIVE_MODE_TOUCH) // 默认使用触摸模式
-      .asVideo(this.videoCallback)
-      .build(this.xComponentController);
+    PerformanceMonitor.measure('new Context()', () => {
+      this.vrContext = new Context();
+    });
+    
+    PerformanceMonitor.measure('MDVRLibrary.with().build()', () => {
+      if (!this.videoCallback) {
+        throw new Error('videoCallback is null');
+      }
+      this.vrLibrary = MDVRLibrary.with(this.vrContext!)
+        .displayMode(MDVRLibrary.DISPLAY_MODE_NORMAL)
+        .interactiveMode(MDVRLibrary.INTERACTIVE_MODE_TOUCH) // 默认使用触摸模式
+        .asVideo(this.videoCallback)
+        .build(this.xComponentController);
+    });
     
     // 初始化触摸手势状态
     this.updateTouchGestureState(MDVRLibrary.INTERACTIVE_MODE_TOUCH);
     
-    this.vrLibrary.onSurfaceReady(surfaceId);
+    PerformanceMonitor.measure('vrLibrary.onSurfaceReady()', () => {
+      this.vrLibrary!.onSurfaceReady(surfaceId);
+    });
     
     // 初始化视口（延迟执行，确保 NAPI 已准备好）
     setTimeout(() => {
@@ -819,7 +962,9 @@ struct VideoPlayerPage {
         return;
       }
       
-      const videoSurfaceId = this.vrLibrary.getVideoSurfaceId();
+      const videoSurfaceId = PerformanceMonitor.measure('vrLibrary.getVideoSurfaceId()', () => {
+        return this.vrLibrary!.getVideoSurfaceId();
+      });
       console.log(`VideoPlayerPage: Attempt ${retryCount + 1}/${maxRetries}: Got videoSurfaceId from NAPI:`, videoSurfaceId);
       
       if (videoSurfaceId !== null && videoSurfaceId !== '' && videoSurfaceId !== '0') {
@@ -870,50 +1015,11 @@ struct VideoPlayerPage {
       const viewportX: number = Math.floor((windowWidth - viewportWidth) / 2);
       const viewportY: number = Math.floor((windowHeight - viewportHeight) / 2);
       
-      this.vrLibrary.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+      PerformanceMonitor.measure('vrLibrary.setViewport()', () => {
+        this.vrLibrary!.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
+      });
       this.viewportEnabled = true;
       console.log(`VideoPlayerPage: Viewport initialized to (${viewportX}, ${viewportY}, ${viewportWidth}, ${viewportHeight})`);
-    }
-  }
-
-  /**
-   * 切换视口功能
-   */
-  private toggleViewport(): void {
-    if (!this.vrLibrary) {
-      promptAction.showToast({ message: 'VR Library 未初始化', duration: 1000 });
-      return;
-    }
-
-    this.viewportEnabled = !this.viewportEnabled;
-    if (this.viewportEnabled) {
-      // 设置视口为屏幕的 3/4 大小，居中显示
-      const context: common.UIAbilityContext = getContext() as common.UIAbilityContext;
-      const windowStage: window.WindowStage | undefined = context.windowStage;
-      if (windowStage) {
-        const mainWindow: window.Window = windowStage.getMainWindowSync();
-        const windowWidth: number = mainWindow.getWindowProperties().windowRect.width;
-        const windowHeight: number = mainWindow.getWindowProperties().windowRect.height;
-        const viewportWidth: number = Math.floor(windowWidth * 0.75);
-        const viewportHeight: number = Math.floor(windowHeight * 0.75);
-        const viewportX: number = Math.floor((windowWidth - viewportWidth) / 2);
-        const viewportY: number = Math.floor((windowHeight - viewportHeight) / 2);
-        
-        this.vrLibrary.setViewport(viewportX, viewportY, viewportWidth, viewportHeight);
-        promptAction.showToast({ message: '视口已启用', duration: 1000 });
-        console.log(`VideoPlayerPage: Viewport set to (${viewportX}, ${viewportY}, ${viewportWidth}, ${viewportHeight})`);
-      }
-    } else {
-      // 禁用视口（恢复全屏）
-      const context: common.UIAbilityContext = getContext() as common.UIAbilityContext;
-      const windowStage: window.WindowStage | undefined = context.windowStage;
-      if (windowStage) {
-        const mainWindow: window.Window = windowStage.getMainWindowSync();
-        const windowWidth: number = mainWindow.getWindowProperties().windowRect.width;
-        const windowHeight: number = mainWindow.getWindowProperties().windowRect.height;
-        this.vrLibrary.setViewport(0, 0, windowWidth, windowHeight);
-        promptAction.showToast({ message: '视口已禁用', duration: 1000 });
-      }
     }
   }
 
@@ -941,7 +1047,9 @@ struct VideoPlayerPage {
     try {
       // 先切换显示模式
       console.log('VideoPlayerPage: Calling vrLibrary.switchDisplayMode...');
-      this.vrLibrary.switchDisplayMode(this.vrContext, mode);
+      PerformanceMonitor.measure('vrLibrary.switchDisplayMode()', () => {
+        this.vrLibrary!.switchDisplayMode(this.vrContext!, mode);
+      });
       console.log('VideoPlayerPage: vrLibrary.switchDisplayMode completed');
       
       // 然后调用底层 VR 模式接口
@@ -950,7 +1058,9 @@ struct VideoPlayerPage {
       console.log('VideoPlayerPage: Calling setVRModeEnabled with:', isVRMode);
       
       try {
-        const result: number = this.vrLibrary.setVRModeEnabled(isVRMode);
+        const result: number = PerformanceMonitor.measure('vrLibrary.setVRModeEnabled()', () => {
+          return this.vrLibrary!.setVRModeEnabled(isVRMode);
+        });
         console.log('VideoPlayerPage: setVRModeEnabled returned:', result);
         
         if (result === 0) {
@@ -990,15 +1100,15 @@ struct VideoPlayerPage {
     try {
       // 先检查陀螺仪支持情况（仅在需要陀螺仪的模式下）
       const needGyro: boolean = mode === MDVRLibrary.INTERACTIVE_MODE_MOTION
-        || mode === MDVRLibrary.INTERACTIVE_MODE_MOTION_WITH_TOUCH
-        || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION
-        || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION_WITH_TOUCH;
+        || mode === MDVRLibrary.INTERACTIVE_MODE_MOTION_WITH_TOUCH;
 
       if (needGyro) {
         console.log('MD360_DEBUG switchInteractiveMode: needGyro = true, vrLibrary exists =', !!this.vrLibrary);
         if (this.vrLibrary) {
           try {
-            const support: boolean = this.vrLibrary.isGyroSupported();
+            const support: boolean = PerformanceMonitor.measure('vrLibrary.isGyroSupported()', () => {
+              return this.vrLibrary!.isGyroSupported();
+            });
             console.log('MD360_DEBUG switchInteractiveMode: isGyroSupported() =', support);
             if (!support) {
               promptAction.showToast({ message: '当前设备不支持陀螺仪', duration: 1500 });
@@ -1011,7 +1121,9 @@ struct VideoPlayerPage {
         }
       }
 
-      this.vrLibrary.switchInteractiveMode(this.vrContext, mode);
+      PerformanceMonitor.measure('vrLibrary.switchInteractiveMode()', () => {
+        this.vrLibrary!.switchInteractiveMode(this.vrContext!, mode);
+      });
       this.currentInteractiveMode = mode;
       
       // 更新触摸手势启用状态
@@ -1032,8 +1144,7 @@ struct VideoPlayerPage {
    */
   private updateTouchGestureState(mode: number): void {
     // 纯运动模式下禁用触摸手势，其他模式启用
-    const isMotionOnly = mode === MDVRLibrary.INTERACTIVE_MODE_MOTION
-      || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION;
+    const isMotionOnly = mode === MDVRLibrary.INTERACTIVE_MODE_MOTION;
     
     this.touchGestureEnabled = !isMotionOnly;
   }
@@ -1067,20 +1178,22 @@ struct VideoPlayerPage {
     }
 
     const needGyro: boolean = mode === MDVRLibrary.INTERACTIVE_MODE_MOTION
-      || mode === MDVRLibrary.INTERACTIVE_MODE_MOTION_WITH_TOUCH
-      || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION
-      || mode === MDVRLibrary.INTERACTIVE_MODE_CARDBORAD_MOTION_WITH_TOUCH;
+      || mode === MDVRLibrary.INTERACTIVE_MODE_MOTION_WITH_TOUCH;
 
     try {
       if (needGyro) {
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: needGyro = true');
-        this.vrLibrary.turnOnGyro();
+        PerformanceMonitor.measure('vrLibrary.turnOnGyro()', () => {
+          this.vrLibrary!.turnOnGyro();
+        });
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: Gyro turned ON for interactive mode', mode);
         // 启动 HarmonyOS 传感器并通过 NAPI 将四元数喂给 C++ MotionStrategy
         this.startGyroSensor();
       } else {
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: needGyro = false');
-        this.vrLibrary.turnOffGyro();
+        PerformanceMonitor.measure('vrLibrary.turnOffGyro()', () => {
+          this.vrLibrary!.turnOffGyro();
+        });
         console.log('MD360_DEBUG updateGyroStateByInteractiveMode: Gyro turned OFF for interactive mode', mode);
         // 关闭传感器订阅
         this.stopGyroSensor();
@@ -1145,7 +1258,12 @@ struct VideoPlayerPage {
         }
 
         // 将四元数传给 C++ 侧 MotionStrategy
-        this.vrLibrary?.updateGyroData(x, y, z, w);
+        // 注意：updateGyroData 是高频调用（每100ms一次），每60次才打印一次日志
+        if (this.vrLibrary) {
+          PerformanceMonitor.measure('vrLibrary.updateGyroData()', () => {
+            this.vrLibrary!.updateGyroData(x, y, z, w);
+          }, 60);
+        }
       } catch (e) {
         console.error('VideoPlayerPage: GyroSensor updateGyroData error:', e);
       }
@@ -1187,7 +1305,9 @@ struct VideoPlayerPage {
       return;
     }
     try {
-      this.vrLibrary.switchProjectionMode(this.vrContext, mode);
+      PerformanceMonitor.measure('vrLibrary.switchProjectionMode()', () => {
+        this.vrLibrary!.switchProjectionMode(this.vrContext!, mode);
+      });
       this.currentProjectionMode = mode;
       const modeName = this.getProjectionModeText(mode);
       promptAction.showToast({ message: `投影模式: ${modeName}`, duration: 1000 });
