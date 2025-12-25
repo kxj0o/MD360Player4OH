@@ -11,7 +11,7 @@ namespace vr {
 static constexpr char TAG[] = "CardboardMotionStrategy";
 
 CardboardMotionStrategy::CardboardMotionStrategy(const StrategyParams& params)
-    : mParams(params), mRegistered(false), mIsOn(false), mIsSupport(false) {
+    : mParams(params), mRegistered(false), mIsOn(false), mIsSupport(false), mSensorUpdatePending(false) {
     // 初始化单位矩阵
     std::lock_guard<std::mutex> lock(mMatrixLock);
     for (int i = 0; i < 16; ++i) {
@@ -20,7 +20,17 @@ CardboardMotionStrategy::CardboardMotionStrategy(const StrategyParams& params)
 }
 
 CardboardMotionStrategy::~CardboardMotionStrategy() {
+    // 确保在析构时停止所有活动
+    mIsOn = false;
+    mSensorUpdatePending.store(false);
+    
+    // 注销传感器
     unregisterSensor();
+    
+    // 清理 Handler 引用，帮助释放可能持有的资源
+    mParams.glHandler.reset();
+    mParams.uiHandler.reset();
+    mParams.sensorListener.reset();
 }
 
 void CardboardMotionStrategy::onResume() {
@@ -56,6 +66,9 @@ void CardboardMotionStrategy::turnOnInGL() {
 
 void CardboardMotionStrategy::turnOffInGL() {
     mIsOn = false;
+    
+    // 重置传感器更新标志，防止有 pending 的任务继续执行
+    mSensorUpdatePending.store(false);
     
     // 在UI线程注销传感器
     if (mParams.uiHandler) {
@@ -130,16 +143,24 @@ void CardboardMotionStrategy::onSensorChanged(const CustomSensorEvent& event) {
         mHeadTracker->getLastHeadView(mTmpMatrix);
     }
     
-    // 在GL线程更新传感器矩阵
-    if (mParams.glHandler) {
+    // 在GL线程更新传感器矩阵（防止重复提交任务导致内存泄漏）
+    // 只有当没有待处理的任务时才提交新任务
+    bool expected = false;
+    if (mParams.glHandler && mSensorUpdatePending.compare_exchange_strong(expected, true)) {
         mParams.glHandler->PostTask([this]() {
             this->updateSensorMatrix();
+            // 任务执行完成后重置标志
+            mSensorUpdatePending.store(false);
         });
     }
 }
 
 void CardboardMotionStrategy::updateSensorMatrix() {
-    if (!mRegistered || !mIsOn) return;
+    if (!mRegistered || !mIsOn) {
+        // 如果状态已改变，重置标志
+        mSensorUpdatePending.store(false);
+        return;
+    }
     
     std::lock_guard<std::mutex> lock(mMatrixLock);
     for (auto& director : mDirectors) {

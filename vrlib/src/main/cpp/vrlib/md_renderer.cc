@@ -486,17 +486,29 @@ public:
         if (is_init_) {
             return MD_OK;
         }
+        // 如果之前有线程在运行，先等待它结束（防止重复初始化）
+        if (thread_.joinable()) {
+            is_destroyed_ = true; // 设置标志让线程退出
+            thread_.join();
+            is_destroyed_ = false; // 重置标志
+        }
         is_init_ = true;
         // 使用 this->shared_from_this() 来明确调用基类的方法
         std::weak_ptr<MD360RendererPrivate> weak_this = this->shared_from_this();
-        thread_ = std::thread([=]() {
-            auto shared_this = weak_this.lock();
-            if (shared_this == nullptr) {
-                return;
-            }
-            shared_this->RunGL();
-            MD_LOGI("MD360RendererPrivate gl thread exit ok.");
-        });
+        try {
+            thread_ = std::thread([=]() {
+                auto shared_this = weak_this.lock();
+                if (shared_this == nullptr) {
+                    return;
+                }
+                shared_this->RunGL();
+                MD_LOGI("MD360RendererPrivate gl thread exit ok.");
+            });
+        } catch (const std::exception& e) {
+            MD_LOGE("MD360RendererPrivate::Init: Failed to create thread: %s", e.what());
+            is_init_ = false; // 重置标志，允许重试
+            return MD_ERR;
+        }
         return MD_OK;
     }
     virtual int Destroy() override {
@@ -914,9 +926,26 @@ private:
 
     void InitShaders() {
         GLuint vertexShader = LoadShader(GL_VERTEX_SHADER, VERTEX_SHADER);
+        if (vertexShader == 0) {
+            MD_LOGE("InitShaders: Failed to load vertex shader");
+            return;
+        }
+        
         GLuint fragmentShader = LoadShader(GL_FRAGMENT_SHADER, FRAGMENT_SHADER);
+        if (fragmentShader == 0) {
+            MD_LOGE("InitShaders: Failed to load fragment shader");
+            glDeleteShader(vertexShader);
+            return;
+        }
         
         program_ = glCreateProgram();
+        if (program_ == 0) {
+            MD_LOGE("InitShaders: Failed to create program");
+            glDeleteShader(vertexShader);
+            glDeleteShader(fragmentShader);
+            return;
+        }
+        
         glAttachShader(program_, vertexShader);
         glAttachShader(program_, fragmentShader);
         
@@ -932,6 +961,8 @@ private:
             MD_LOGE("Error linking program");
             glDeleteProgram(program_);
             program_ = 0;
+            glDeleteShader(vertexShader);
+            glDeleteShader(fragmentShader);
             return;
         }
         
@@ -950,10 +981,12 @@ private:
         int ret = egl_->Prepare();
         if (ret != MD_OK) {
             MD_LOGE("egl_->Prepare failed");
+            return MD_ERR;
         }
         ret = egl_->MakeCurrent(true);
         if (ret != MD_OK) {
             MD_LOGE("egl_->MakeCurrent failed");
+            return MD_ERR;
         }
 
         if (surface_size_dirty_) {
@@ -962,11 +995,21 @@ private:
 
         // Init GL resources
         InitShaders();
+        if (program_ == 0) {
+            MD_LOGE("MD360RendererPrivate::RunGL: InitShaders failed, program_ is 0");
+            egl_->MakeCurrent(false);
+            return MD_ERR;
+        }
         
         // 初始化默认投影矩阵（确保球体可见）
         InitDefaultProjectionMatrix();
         
         object3d_ = std::make_shared<MDObject3D>();
+        if (!object3d_) {
+            MD_LOGE("MD360RendererPrivate::RunGL: Failed to create MDObject3D");
+            egl_->MakeCurrent(false);
+            return MD_ERR;
+        }
         
         // 始终使用球面投影（对于360度视频）
         object3d_->SetProjectionType(MDObject3D::SPHERE);
@@ -987,6 +1030,13 @@ private:
         }
         
         glGenTextures(1, &texture_id_);
+        if (texture_id_ == 0) {
+            MD_LOGE("MD360RendererPrivate::RunGL: Failed to generate texture");
+            object3d_->Destroy();
+            object3d_ = nullptr;
+            egl_->MakeCurrent(false);
+            return MD_ERR;
+        }
         MD_LOGI("MD360RendererPrivate::RunGL: Generated texture_id=%u", texture_id_);
         
         // 绑定纹理并设置纹理参数（必须在创建 NativeImage 之前）
@@ -1001,6 +1051,13 @@ private:
         std::shared_ptr<MDNativeImageRef> native_image_ref = std::make_shared<MDNativeImageRef>(texture_id_);
         if (!native_image_ref->IsValid()) {
             MD_LOGE("MD360RendererPrivate::RunGL: Failed to create valid MDNativeImageRef!");
+            // 清理已创建的纹理
+            glDeleteTextures(1, &texture_id_);
+            texture_id_ = 0;
+            object3d_->Destroy();
+            object3d_ = nullptr;
+            egl_->MakeCurrent(false);
+            return MD_ERR;
         }
         surface_id_ = native_image_ref->GetSurfaceId();
         MD_LOGI("MD360RendererPrivate::RunGL: Created NativeImage, surface_id=%llu", surface_id_);
@@ -1088,6 +1145,10 @@ private:
             glDeleteTextures(1, &texture_id_);
             texture_id_ = 0;
         }
+        
+        // 清理 pending_window_ref_
+        pending_window_ref_ = nullptr;
+        surface_size_dirty_ = false;
         
         OnSurfaceIdChanged(0);
         egl_->Terminate();

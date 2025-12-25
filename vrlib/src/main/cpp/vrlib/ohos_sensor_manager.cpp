@@ -54,20 +54,29 @@ bool OHOSSensorManager::registerListener(const SensorCallback& callback) {
     
     mCallback = callback;
     
+    bool accelerometer_subscribed = false;
+    bool gyroscope_subscribed = false;
+    
     // 订阅加速度计
     if (mAccelerometerInfo) {
         int32_t ret = ::ohos::sensors::SubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
         if (ret != 0) {
             return false;
         }
+        accelerometer_subscribed = true;
     }
     
     // 订阅陀螺仪
     if (mGyroscopeInfo) {
         int32_t ret = ::ohos::sensors::SubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_GYROSCOPE);
         if (ret != 0) {
+            // 如果陀螺仪订阅失败，需要取消已订阅的加速度计
+            if (accelerometer_subscribed && mAccelerometerInfo) {
+                ::ohos::sensors::UnsubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+            }
             return false;
         }
+        gyroscope_subscribed = true;
     }
     
     // 设置数据回调
@@ -75,11 +84,40 @@ bool OHOSSensorManager::registerListener(const SensorCallback& callback) {
     ::ohos::sensors::SetSensorAccuracyCallback(mSensorUser, onSensorAccuracyCallback);
     
     // 激活传感器
+    bool accelerometer_activated = false;
+    bool gyroscope_activated = false;
+    
     if (mAccelerometerInfo) {
-        ::ohos::sensors::ActivateSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+        int32_t ret = ::ohos::sensors::ActivateSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+        if (ret != 0) {
+            // 激活失败，需要清理已订阅的传感器
+            if (accelerometer_subscribed) {
+                ::ohos::sensors::UnsubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+            }
+            if (gyroscope_subscribed) {
+                ::ohos::sensors::UnsubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_GYROSCOPE);
+            }
+            return false;
+        }
+        accelerometer_activated = true;
     }
+    
     if (mGyroscopeInfo) {
-        ::ohos::sensors::ActivateSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_GYROSCOPE);
+        int32_t ret = ::ohos::sensors::ActivateSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_GYROSCOPE);
+        if (ret != 0) {
+            // 激活失败，需要清理已订阅和已激活的传感器
+            if (accelerometer_activated) {
+                ::ohos::sensors::DeactivateSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+            }
+            if (accelerometer_subscribed) {
+                ::ohos::sensors::UnsubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_ACCELEROMETER);
+            }
+            if (gyroscope_subscribed) {
+                ::ohos::sensors::UnsubscribeSensor(mSensorUser, ::ohos::sensors::SENSOR_TYPE_GYROSCOPE);
+            }
+            return false;
+        }
+        gyroscope_activated = true;
     }
     
     mListenerRegistered = true;

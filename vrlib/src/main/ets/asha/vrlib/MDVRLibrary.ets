@@ -602,10 +602,17 @@ export class MDVRLibrary {
     if (this.mNapi) {
       this.mNapi.runCmd(MD360PlayerCmd.DESTROY); // kCmdDestroy
     }
-    this.mGLHandler?.post(() => {
-      this.fireDestroy();
-    });
+    
+    // 先标记为销毁，防止新任务被提交
     this.mGLHandler?.markAsDestroy();
+    
+    // 然后处理剩余的待处理任务（如果有的话）
+    // 注意：由于已经调用了 markAsDestroy()，dealMessage() 会处理 workQueue 中的任务
+    // 但不会接受新的任务
+    this.mGLHandler?.dealMessage();
+    
+    // 最后执行清理
+    this.fireDestroy();
   }
 
   private fireDestroy(): void {

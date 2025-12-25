@@ -32,6 +32,16 @@ export class MDGLHandler {
    * 应该在渲染线程/GL 线程中周期性调用，执行队列中的任务。
    */
   dealMessage(): void {
+    // 如果已经标记为销毁，只处理 workQueue 中的剩余任务，不再接受新任务
+    if (this.died) {
+      while (this.workQueue.length > 0) {
+        const runnable = this.workQueue.shift();
+        runnable && runnable();
+      }
+      return;
+    }
+    
+    // 正常处理：将 addQueue 中的任务移到 workQueue 并执行
     this.workQueue.push(...this.addQueue);
     this.addQueue = [];
     while (this.workQueue.length > 0) {
