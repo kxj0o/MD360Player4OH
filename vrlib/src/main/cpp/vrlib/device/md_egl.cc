@@ -144,17 +144,23 @@ private:
         eglDisplay_ = GetPlatformEglDisplay(EGL_PLATFORM_OHOS_KHR, EGL_DEFAULT_DISPLAY, NULL);
         if (eglDisplay_ == EGL_NO_DISPLAY) {
             MD_LOGE("MDEglV1::Init Failed to create EGLDisplay gl errno :%d", eglGetError());
+            return MD_ERR;
         }
     
         EGLint major, minor;
         // 初始化EGLDisplay
         if (eglInitialize(eglDisplay_, &major, &minor) == EGL_FALSE) {
             MD_LOGE("MDEglV1::Init Failed to initialize EGLDisplay");
+            eglDisplay_ = EGL_NO_DISPLAY;
+            return MD_ERR;
         }
     
         // 绑定图形绘制的API为OpenGLES
         if (eglBindAPI(EGL_OPENGL_ES_API) == EGL_FALSE) {
             MD_LOGE("MDEglV1::Init Failed to bind OpenGL ES API");
+            eglTerminate(eglDisplay_);
+            eglDisplay_ = EGL_NO_DISPLAY;
+            return MD_ERR;
         }
     
         unsigned int glRet;
@@ -182,6 +188,10 @@ private:
         glRet = eglChooseConfig(eglDisplay_, config_attribs, &config_, 1, &count);
         if (!(glRet && static_cast<unsigned int>(count) >= 1)) {
             MD_LOGE("MDEglV1::Init Failed to eglChooseConfig");
+            eglTerminate(eglDisplay_);
+            eglDisplay_ = EGL_NO_DISPLAY;
+            config_ = EGL_NO_CONFIG_KHR;
+            return MD_ERR;
         }
     
         static const EGLint context_attribs[] = {EGL_CONTEXT_CLIENT_VERSION, EGL_CONTEXT_CLIENT_VERSION_NUM, EGL_NONE};
@@ -190,6 +200,10 @@ private:
         eglContext_ = eglCreateContext(eglDisplay_, config_, EGL_NO_CONTEXT, context_attribs);
         if (eglContext_ == EGL_NO_CONTEXT) {
             MD_LOGE("MDEglV1::Init Failed to create egl context, error:%d", eglGetError());
+            eglTerminate(eglDisplay_);
+            eglDisplay_ = EGL_NO_DISPLAY;
+            config_ = EGL_NO_CONFIG_KHR;
+            return MD_ERR;
         }
         
         {
@@ -199,6 +213,16 @@ private:
                 EGL_NONE
             };
             eglPbSurface_ = eglCreatePbufferSurface(eglDisplay_, config_, pbuffer_attribs);
+            if (eglPbSurface_ == EGL_NO_SURFACE) {
+                MD_LOGE("MDEglV1::Init Failed to create pbuffer surface, error:%d", eglGetError());
+                eglMakeCurrent(eglDisplay_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
+                eglDestroyContext(eglDisplay_, eglContext_);
+                eglContext_ = EGL_NO_CONTEXT;
+                eglTerminate(eglDisplay_);
+                eglDisplay_ = EGL_NO_DISPLAY;
+                config_ = EGL_NO_CONFIG_KHR;
+                return MD_ERR;
+            }
         }
         
         // EGL环境初始化完成

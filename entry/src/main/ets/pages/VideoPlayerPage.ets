@@ -186,6 +186,10 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
   private surfaceId: string | null = null;
   private stateCallback: IPlaybackStateCallback | null = null;
   private progressTimer: number | null = null;
+  // 保存事件监听器引用，以便在销毁时取消注册
+  private avPlayerErrorCallback: ((error: BusinessError) => void) | null = null;
+  private avPlayerStateChangeCallback: ((state: string) => void) | null = null;
+  private durationTimeoutId: number | null = null;
 
   constructor(videoFilePath: string) {
     this.videoFilePath = videoFilePath;
@@ -331,9 +335,11 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
         return;
       }
       
-      this.avPlayer.on('error', (error: BusinessError) => {
+      // 保存错误回调引用
+      this.avPlayerErrorCallback = (error: BusinessError) => {
         console.error('AVPlayer error:', JSON.stringify(error));
-      });
+      };
+      this.avPlayer.on('error', this.avPlayerErrorCallback);
       
       let videoUrl: string = '';
       if (this.videoFilePath) {
@@ -365,8 +371,8 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
         videoUrl = 'https://vd3.bdstatic.com/mda-pdc2kmwtd2vxhiy4/cae_h264/1681502407203843413/mda-pdc2kmwtd2vxhiy4.mp4';
       }
       
-      // 设置状态变化回调
-      this.avPlayer.on('stateChange', (state: string) => {
+      // 设置状态变化回调，保存引用以便销毁时取消注册
+      this.avPlayerStateChangeCallback = (state: string) => {
         console.log('AVPlayer state changed:', state);
         
         if (state === 'initialized' && this.avPlayer !== null) {
@@ -391,7 +397,12 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
           console.log('AVPlayer prepared, starting playback');
           try {
             // 获取总时长（可能需要延迟获取）
-            setTimeout(() => {
+            // 清理之前的 timeout（如果存在）
+            if (this.durationTimeoutId !== null) {
+              clearTimeout(this.durationTimeoutId);
+            }
+            this.durationTimeoutId = setTimeout(() => {
+              this.durationTimeoutId = null;
               if (this.avPlayer) {
                 try {
                   const duration = this.avPlayer.duration;
@@ -436,7 +447,8 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
           this.stateCallback?.onStateChanged?.(false);
           this.stopProgressTimer();
         }
-      });
+      };
+      this.avPlayer.on('stateChange', this.avPlayerStateChangeCallback);
       
       this.avPlayer.url = videoUrl;
       console.log('AVPlayer URL set to:', videoUrl);
@@ -447,8 +459,35 @@ class VideoSurfaceCallback implements IOnSurfaceReadyCallback {
   }
 
   release(): void {
+    // 停止进度定时器
     this.stopProgressTimer();
+    
+    // 清理 duration timeout
+    if (this.durationTimeoutId !== null) {
+      clearTimeout(this.durationTimeoutId);
+      this.durationTimeoutId = null;
+    }
+    
+    // 取消注册事件监听器
     if (this.avPlayer) {
+      if (this.avPlayerErrorCallback) {
+        try {
+          this.avPlayer.off('error', this.avPlayerErrorCallback);
+        } catch (e) {
+          console.warn('VideoSurfaceCallback: Failed to remove error callback:', e);
+        }
+        this.avPlayerErrorCallback = null;
+      }
+      if (this.avPlayerStateChangeCallback) {
+        try {
+          this.avPlayer.off('stateChange', this.avPlayerStateChangeCallback);
+        } catch (e) {
+          console.warn('VideoSurfaceCallback: Failed to remove stateChange callback:', e);
+        }
+        this.avPlayerStateChangeCallback = null;
+      }
+      
+      // 释放 AVPlayer
       this.avPlayer.release();
       this.avPlayer = null;
       console.log('AVPlayer released');
@@ -525,10 +564,17 @@ struct VideoPlayerPage {
           await this.initVR(surfaceId);
         })
         .onDestroy(() => {
+          // 停止陀螺仪传感器
+          this.stopGyroSensor();
+          
+          // 释放视频回调（会清理所有 AVPlayer 事件监听器和定时器）
           this.videoCallback?.release();
+          
+          // 销毁 VR 库
           PerformanceMonitor.measure('vrLibrary.onDestroy()', () => {
             this.vrLibrary?.onDestroy();
           });
+          
           // 打印所有性能统计信息
           PerformanceMonitor.printAllStats();
         })

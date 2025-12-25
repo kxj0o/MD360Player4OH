@@ -86,6 +86,7 @@ private:
     bool mRegistered{false};
     bool mIsOn{false};
     std::atomic<bool> mIsSupport{false};
+    std::atomic<bool> mSensorUpdatePending{false};  // 防止重复提交传感器更新任务
     
     std::mutex mMatrixLock;
     float mTmpMatrix[16];
