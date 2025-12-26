@@ -64,7 +64,16 @@ export abstract class AbsInteractiveStrategy implements IModeStrategy, IInteract
   abstract isSupport(context: Context): boolean;
   abstract handleDrag(distanceX: number, distanceY: number): boolean;
   abstract onOrientationChanged(context: Context): void;
-}
 
-// Force update
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   * 子类应该覆盖此方法并调用 super.destroy()
+   */
+  destroy(): void {
+    // 注意：params 是共享对象，不能清理其内部引用！
+    // 只解除本对象对 params 的引用
+    this.params = null;
+    this.mMainHandler = null;
+  }
+}
 

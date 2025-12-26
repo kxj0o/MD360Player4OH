@@ -469,7 +469,6 @@ export class MDVRLibrary {
    * @param distanceY Y方向移动距离
    */
   onDrag(distanceX: number, distanceY: number): void {
-    console.log(`xxx789-02 [MDVRLibrary.onDrag] 收到拖动: distanceX=${distanceX}, distanceY=${distanceY}, manager=${!!this.mInteractiveModeManager}`);
     this.mInteractiveModeManager?.handleDrag(Math.floor(distanceX), Math.floor(distanceY));
   }
 
@@ -609,8 +608,15 @@ export class MDVRLibrary {
 
     // 3. 通知Native层销毁
     if (this.mNapi) {
-      this.mNapi.runCmd(MD360PlayerCmd.DESTROY);
-      this.mNapi = null;  // 释放Native引用
+      const napiRef = this.mNapi;
+      this.mNapi = null;
+      setTimeout(() => {
+        try {
+          napiRef.runCmd(MD360PlayerCmd.DESTROY);
+        } catch (error) {
+          console.error('MDVRLibrary: Error during async destroy:', error);
+        }
+      }, 0);
     }
 
     // 4. 清理所有manager引用，打破循环引用
