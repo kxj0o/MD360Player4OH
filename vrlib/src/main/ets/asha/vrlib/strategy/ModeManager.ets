@@ -153,5 +153,13 @@ export abstract class ModeManager<T extends IModeStrategy> {
   getGLHandler(): MDGLHandler {
     return this.mGLHandler;
   }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  destroy(): void {
+    this.mStrategy = null;
+    this.mCallback = null;
+  }
 }
 

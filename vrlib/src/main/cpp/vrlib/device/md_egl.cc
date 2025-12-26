@@ -222,7 +222,7 @@ private:
                 eglDestroySurface(eglDisplay_, eglPbSurface_);
                 eglPbSurface_ = EGL_NO_SURFACE;
             }
-            if (eglContext_ != EGL_NO_DISPLAY) {
+            if (eglContext_ != EGL_NO_CONTEXT) {
                 eglMakeCurrent(eglDisplay_, EGL_NO_SURFACE, EGL_NO_SURFACE, EGL_NO_CONTEXT);
                 eglDestroyContext(eglDisplay_, eglContext_);
                 eglContext_ = EGL_NO_CONTEXT;

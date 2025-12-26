@@ -71,5 +71,13 @@ export class DisplayModeManager extends ModeManager<AbsDisplayStrategy> implemen
   getBarrelDistortionConfig(): BarrelDistortionConfig | null {
     return this.barrelDistortionConfig;
   }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  override destroy(): void {
+    super.destroy();
+    this.barrelDistortionConfig = null;
+  }
 }
 

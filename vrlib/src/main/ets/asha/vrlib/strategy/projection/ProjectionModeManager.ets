@@ -190,6 +190,32 @@ export class ProjectionModeManager extends ModeManager<AbsProjectionStrategy> im
   getDirectorUpdatePlugin(): MDAbsPlugin {
     return this.mDirectorUpdatePlugin;
   }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  override destroy(): void {
+    super.destroy();
+    // 销毁所有director
+    // ArkTS: MD360Director 没有 destroy 方法，不能调用
+    // for (const director of this.mDirectors) {
+    //   director.destroy?.();
+    // }
+    this.mDirectors.length = 0;
+    // 销毁主插件
+    if (this.mMainPlugin != null) {
+      this.mMainPlugin.destroyInGL?.();
+      this.mMainPlugin = null;
+    }
+    // 销毁director更新插件
+    if (this.mDirectorUpdatePlugin instanceof DirectorUpdatePlugin) {
+      this.mDirectorUpdatePlugin.destroy();
+    }
+    this.mTextureSize = null;
+    this.mCustomDirectorFactory = null;
+    this.mMainPluginBuilder = null;
+    this.mProjectionFactory = null;
+  }
 }
 
 /**
@@ -214,19 +240,29 @@ class PluginDestroyTask {
 
 /**
  * 导演更新插件类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 class DirectorUpdatePlugin extends MDPluginAdapter {
-  private manager: ProjectionModeManager;
+  private managerRef: WeakRef<ProjectionModeManager> | null;
 
   constructor(manager: ProjectionModeManager) {
     super();
-    this.manager = manager;
+    // 使用WeakRef弱引用，避免循环引用
+    this.managerRef = new WeakRef(manager);
   }
 
   override beforeRenderer(totalWidth: number, totalHeight: number): void {
-    if (this.manager.mDirectors.length > 0) {
-      this.manager.mDirectorBrief.make(this.manager.mDirectors[0].getViewQuaternion());
+    const manager = this.managerRef?.deref();
+    if (!manager) {
+      return; // manager已被回收，直接返回
     }
+    if (manager.mDirectors.length > 0) {
+      manager.mDirectorBrief.make(manager.mDirectors[0].getViewQuaternion());
+    }
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
