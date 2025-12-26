@@ -111,10 +111,13 @@ export class ProjectionModeManager extends ModeManager<AbsProjectionStrategy> im
   override on(context: Context): void {
     super.on(context);
 
-    // destroy prev main plugin
+    // destroy prev main plugin - 同步执行而不是异步，避免资源堆积
     if (this.mMainPlugin != null) {
-      const task = new PluginDestroyTask(this.mMainPlugin);
-      this.getGLHandler().post(() => task.run());
+      try {
+        this.mMainPlugin.destroyInGL();
+      } catch (e) {
+        console.warn('ProjectionModeManager: Failed to destroy main plugin', e);
+      }
       this.mMainPlugin = null;
     }
 
@@ -215,26 +218,6 @@ export class ProjectionModeManager extends ModeManager<AbsProjectionStrategy> im
     this.mCustomDirectorFactory = null;
     this.mMainPluginBuilder = null;
     this.mProjectionFactory = null;
-  }
-}
-
-/**
- * 插件销毁任务类
- */
-class PluginDestroyTask {
-  private plugin: MDAbsPlugin | null;
-
-  constructor(plugin: MDAbsPlugin) {
-    this.plugin = plugin;
-  }
-
-  run(): void {
-    VRUtil.checkGLThread("must call in gl thread");
-
-    if (this.plugin != null) {
-      this.plugin.destroyInGL();
-      this.plugin = null;
-    }
   }
 }
 

@@ -239,7 +239,6 @@ public:
 
     virtual void SetViewport(int x, int y, int width, int height) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        MD_LOGI("MD360RendererPrivate::SetViewport called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
         viewport_x_ = x;
         viewport_y_ = y;
         viewport_width_ = width;
@@ -249,7 +248,6 @@ public:
 
     virtual void SetScissor(int x, int y, int width, int height) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        MD_LOGI("MD360RendererPrivate::SetScissor called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
         scissor_x_ = x;
         scissor_y_ = y;
         scissor_width_ = width;
@@ -258,7 +256,6 @@ public:
 
     virtual void SetScissorEnabled(bool enabled) override {
         std::lock_guard<std::mutex> lock(mutex_);
-        MD_LOGI("MD360RendererPrivate::SetScissorEnabled called: enabled=%s", enabled ? "true" : "false");
         scissor_enabled_ = enabled;
     }
 
@@ -335,9 +332,38 @@ public:
         }
     }
 
+    // 在 GL 线程中清理 VR 资源（由 OnDrawFrame 调用）
+    void CleanupVRResourcesIfNeeded() {
+        std::lock_guard<std::mutex> lock(mutex_);
+        if (pending_vr_cleanup_) {
+            pending_vr_cleanup_ = false;
+            
+            // 清理VR shader程序
+            if (vr_program_ != 0) {
+                glDeleteProgram(vr_program_);
+                vr_program_ = 0;
+            }
+            
+            vr_shaders_initialized_ = false;
+            vr_mvp_matrix_loc_ = -1;
+            vr_st_matrix_loc_ = -1;
+            vr_texture_loc_ = -1;
+            vr_distortion_params_loc_ = -1;
+            vr_eye_offset_loc_ = -1;
+        }
+    }
+
     // VR模式接口实现
     virtual void SetVRModeEnabled(bool enabled) override {
         std::lock_guard<std::mutex> lock(mutex_);
+        
+        // 如果切换到VR模式，需要先清理旧的VR shader资源
+        if (enabled && vr_shaders_initialized_) {
+            // 标记需要清理，下一帧会在GL线程中清理旧资源
+            // 然后 InitVRShaders 会创建新的
+            pending_vr_cleanup_ = true;
+        }
+        
         vr_config_.enabled = enabled;
         
         // 设置合理的默认参数
@@ -352,14 +378,17 @@ public:
             vr_config_.scale = 0.95f;
             vr_config_.barrelDistortionEnabled = true;
             
-            // 重置着色器状态
+            // 重置着色器状态，下次渲染时会重新初始化
+            // 注意：不要在这里删除shader，因为不在GL线程
             vr_shaders_initialized_ = false;
             
             // VR模式下也启用触控
             use_touch_control_ = true;
+        } else {
+            // 切换到非VR模式时，标记需要清理VR资源
+            // 实际清理会在GL线程的下一帧进行
+            pending_vr_cleanup_ = true;
         }
-        
-        MD_LOGI("SetVRModeEnabled: %s", enabled ? "true" : "false");
     }
 
     virtual void SetIPD(float ipd) override {
@@ -422,6 +451,9 @@ public:
     virtual int OnDrawFrame() override {
         // 检查是否需要更新投影模式
         UpdateProjectionModeIfNeeded();
+        
+        // 检查是否需要清理VR资源（在GL线程中执行）
+        CleanupVRResourcesIfNeeded();
         
         // 设置清除颜色和渲染状态
         {
@@ -620,20 +652,6 @@ private:
                 UpdateMVPMatrixFromTouch();
                 mvp_matrix_dirty_ = false;
                 
-                // 每60帧输出一次触控状态
-                static int vr_touch_log_count = 0;
-                if (++vr_touch_log_count % 60 == 0) {
-                    MD_LOGI("VR RenderVRStereo: Touch updated, deltaX=%.2f, deltaY=%.2f", 
-                           touch_delta_x_, touch_delta_y_);
-                }
-            }
-            
-            // 输出传感器状态
-            static int vr_sensor_log_count = 0;
-            if (++vr_sensor_log_count % 60 == 0) {
-                MD_LOGI("VR RenderVRStereo: Sensor updated=%s, matrix[0-3]=[%.3f, %.3f, %.3f, %.3f]",
-                       sensor_matrix_updated_ ? "true" : "false",
-                       sensor_matrix_[0], sensor_matrix_[1], sensor_matrix_[2], sensor_matrix_[3]);
             }
         }
         // 计算每个眼睛的视口
@@ -755,6 +773,13 @@ private:
         if (vr_shaders_initialized_) {
             return MD_OK;
         }
+        
+        // 先清理旧的shader资源（如果存在）
+        if (vr_program_ != 0) {
+            glDeleteProgram(vr_program_);
+            vr_program_ = 0;
+        }
+        // shader对象在之前的InitVRShaders中已经被删除了，所以不需要再删除
         
         // 加载顶点着色器
         vr_vertex_shader_ = LoadShader(GL_VERTEX_SHADER, VR_VERTEX_SHADER);
@@ -1134,6 +1159,7 @@ private:
     // VR模式相关成员变量
     VRModeConfig vr_config_;
     bool vr_shaders_initialized_ = false;
+    bool pending_vr_cleanup_ = false;  // 标记是否需要清理VR资源
     GLuint vr_program_ = 0;
     GLuint vr_vertex_shader_ = 0;
     GLuint vr_fragment_shader_ = 0;

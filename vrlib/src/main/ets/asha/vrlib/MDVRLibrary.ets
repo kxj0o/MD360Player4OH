@@ -469,7 +469,6 @@ export class MDVRLibrary {
    * @param distanceY Y方向移动距离
    */
   onDrag(distanceX: number, distanceY: number): void {
-    console.log(`xxx789-02 [MDVRLibrary.onDrag] 收到拖动: distanceX=${distanceX}, distanceY=${distanceY}, manager=${!!this.mInteractiveModeManager}`);
     this.mInteractiveModeManager?.handleDrag(Math.floor(distanceX), Math.floor(distanceY));
   }
 

@@ -393,7 +393,6 @@ static napi_value SetViewport(napi_env env, napi_callback_info info) {
     napi_get_value_int32(env, args[2], &width);
     napi_get_value_int32(env, args[3], &height);
 
-    MD_LOGI("NAPI SetViewport called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
     wrapper->impl->SetViewport(x, y, width, height);
     return nullptr;
 }
@@ -417,7 +416,6 @@ static napi_value SetScissor(napi_env env, napi_callback_info info) {
     napi_get_value_int32(env, args[2], &width);
     napi_get_value_int32(env, args[3], &height);
 
-    MD_LOGI("NAPI SetScissor called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
     wrapper->impl->SetScissor(x, y, width, height);
     return nullptr;
 }
@@ -438,7 +436,6 @@ static napi_value SetScissorEnabled(napi_env env, napi_callback_info info) {
     bool enabled;
     napi_get_value_bool(env, args[0], &enabled);
 
-    MD_LOGI("NAPI SetScissorEnabled called: enabled=%s", enabled ? "true" : "false");
     wrapper->impl->SetScissorEnabled(enabled);
     return nullptr;
 }

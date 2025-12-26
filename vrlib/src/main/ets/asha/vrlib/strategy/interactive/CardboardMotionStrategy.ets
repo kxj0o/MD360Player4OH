@@ -20,6 +20,8 @@ type DeviceSensorLooper = Object;
  */
 export class CardboardMotionStrategy extends AbsInteractiveStrategy implements SensorEventListener {
   private static readonly TAG: string = "CardboardMotionStrategy";
+  // 传感器更新节流间隔（约60fps）
+  private static readonly SENSOR_THROTTLE_MS: number = 16;
 
   private mRegistered: boolean = false;
   private mIsSupport: boolean | null = null;
@@ -29,6 +31,8 @@ export class CardboardMotionStrategy extends AbsInteractiveStrategy implements S
   private mDeviceSensorLooper: DeviceSensorLooper | null = null;
   private isOn: boolean = false;
   private updateSensorRunnable: () => void;
+  // 节流：上次 post 时间
+  private lastPostTime: number = 0;
 
   constructor(params: InteractiveModeManagerParams) {
     super(params);
@@ -133,7 +137,12 @@ export class CardboardMotionStrategy extends AbsInteractiveStrategy implements S
       this.mTmpMatrix[15] = 1;
       // headTracker.getLastHeadView(mTmpMatrix, 0);
 
-      params?.glHandler?.post(this.updateSensorRunnable);
+      // 节流：避免高频 post 导致队列堆积
+      const now = Date.now();
+      if (now - this.lastPostTime >= CardboardMotionStrategy.SENSOR_THROTTLE_MS) {
+        this.lastPostTime = now;
+        params?.glHandler?.post(this.updateSensorRunnable);
+      }
     }
   }
 
@@ -156,7 +165,28 @@ export class CardboardMotionStrategy extends AbsInteractiveStrategy implements S
     this.mTmpMatrix[15] = 1;
     // headTracker.getLastHeadView(mTmpMatrix, 0);
 
-    this.getParams()?.glHandler?.post(this.updateSensorRunnable);
+    // 节流：避免高频 post 导致队列堆积
+    const now = Date.now();
+    if (now - this.lastPostTime >= CardboardMotionStrategy.SENSOR_THROTTLE_MS) {
+      this.lastPostTime = now;
+      this.getParams()?.glHandler?.post(this.updateSensorRunnable);
+    }
+  }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  override destroy(): void {
+    // 先关闭传感器
+    this.isOn = false;
+    this.mRegistered = false;
+    // 清理闭包引用（使用类型断言绕过只读属性）
+    (this as Record<string, ESObject>).updateSensorRunnable = null;
+    // 清理 headTracker 和 looper
+    this.headTracker = null;
+    this.mDeviceSensorLooper = null;
+    // 调用父类销毁
+    super.destroy();
   }
 }
 
