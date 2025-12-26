@@ -255,6 +255,19 @@ export class MD360Renderer {
   }
 
   /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  destroy(): void {
+    this.mNapi = null;
+    this.mDisplayModeManager = null;
+    this.mProjectionModeManager = null;
+    this.mPluginManager = null;
+    this.mMainLinePipe = null;
+    this.mGLHandler = null;
+    this.mSurfaceReady = false;
+  }
+
+  /**
    * 验证矩阵是否有效（无 NaN、无 Infinity，且长度正确）
    * 注：已废弃，改为简化的直接更新策略
    */

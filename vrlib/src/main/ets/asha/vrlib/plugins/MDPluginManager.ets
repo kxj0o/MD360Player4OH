@@ -102,5 +102,20 @@ export class MDPluginManager {
   private isMDAbsView(plugin: MDAbsPlugin): boolean {
     return plugin instanceof MDAbsView;
   }
+
+  /**
+   * 销毁方法，清理所有插件和引用防止内存泄漏
+   */
+  destroy(): void {
+    // 销毁所有插件
+    for (const plugin of this.mList) {
+      try {
+        plugin.destroyInGL?.();
+      } catch (e) {
+        console.warn('MDPluginManager: Failed to destroy plugin', e);
+      }
+    }
+    this.mList.length = 0;
+  }
 }
 

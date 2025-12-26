@@ -1,10 +1,3 @@
-/**
- * Created by hzqiujiadi on 16/5/6.
- * hzqiujiadi ashqalcn@gmail.com
- *
- * reference
- * https://github.com/boycy815/PinchImageView/blob/master/pinchimageview/src/main/java/com/boycy815/pinchimageview/PinchImageView.java
- */
 
 import { MDFlingConfig } from './model/MDFlingConfig';
 import { MDPinchConfig } from './model/MDPinchConfig';
@@ -12,12 +5,10 @@ import { Context } from '../../google/android/apps/muzei/render/ViewTypes';
 import { MotionEvent } from './AndroidTypes';
 import { IGestureListener } from './model/MDTypes';
 
-// TODO: 当相关类型迁移后，取消注释并删除类型占位符
-// import { MDVRLibrary } from './MDVRLibrary';
-
-// type Context = any;
-// type MotionEvent = any;
-// type IGestureListener = any;
+// ArkTS destroy 可选接口声明
+interface Destroyable {
+  destroy?: () => void;
+}
 
 interface OnGestureListener {
   onSingleTapConfirmed(e: MotionEvent): boolean;
@@ -260,6 +251,23 @@ export class MDTouchHelper {
 
   setTouchSensitivity(touchSensitivity: number): void {
     this.mTouchSensitivity = touchSensitivity;
+  }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  destroy(): void {
+    this.animCancel();
+    // 清理listener引用
+    if (this.mAdvanceGestureListener != null) {
+      // ArkTS: 使用 Destroyable 接口类型断言
+      (this.mAdvanceGestureListener as Destroyable)?.destroy?.();
+      this.mAdvanceGestureListener = null;
+    }
+    // 清理click listeners
+    this.mClickListeners = [];
+    this.mGestureDetector = null;
+    this.mFlingConfig = null;
   }
 }
 

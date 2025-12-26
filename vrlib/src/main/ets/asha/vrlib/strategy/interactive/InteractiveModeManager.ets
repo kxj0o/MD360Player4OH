@@ -115,18 +115,28 @@ export class InteractiveModeManager extends ModeManager<AbsInteractiveStrategy> 
   public getCurrentStrategy(): AbsInteractiveStrategy | null {
     return this.getStrategy();
   }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  override destroy(): void {
+    super.destroy();
+    this.updateDragRunnable.destroy();
+  }
 }
 
 /**
  * 更新拖拽任务类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 class UpdateDragRunnable {
   private distanceX: number = 0;
   private distanceY: number = 0;
-  private manager: InteractiveModeManager;
+  private managerRef: WeakRef<InteractiveModeManager> | null;
 
   constructor(manager: InteractiveModeManager) {
-    this.manager = manager;
+    // 使用WeakRef弱引用，避免循环引用
+    this.managerRef = new WeakRef(manager);
   }
 
   handleDrag(distanceX: number, distanceY: number): void {
@@ -135,9 +145,17 @@ class UpdateDragRunnable {
   }
 
   run(): void {
-    const strategy = this.manager.getCurrentStrategy();
+    const manager = this.managerRef?.deref();
+    if (!manager) {
+      return; // manager已被回收，直接返回
+    }
+    const strategy = manager.getCurrentStrategy();
     console.log(`xxx789-05 [UpdateDragRunnable.run] 在GL线程执行, distanceX=${this.distanceX}, distanceY=${this.distanceY}, strategy=${strategy?.constructor.name}`);
     strategy?.handleDrag(this.distanceX, this.distanceY);
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
