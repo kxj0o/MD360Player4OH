@@ -10,8 +10,10 @@ import { VRUtil } from '../common/VRUtil';
 
 import { Context } from '../../../google/android/apps/muzei/render/ViewTypes';
 
-// TODO: 当相关类型迁移后，取消注释并删除类型占位符
-// import { MDVRLibrary } from '../MDVRLibrary';
+// 可销毁接口
+interface IDestroyable {
+  destroy?: () => void;
+}
 
 export interface INotSupportCallback {
   onNotSupport(mode: number): void;
@@ -53,6 +55,9 @@ export abstract class ModeManager<T extends IModeStrategy> {
   protected abstract getModes(): number[];
 
   private initMode(context: Context, mode: number): void {
+    // 保存旧策略对象
+    const oldStrategy = this.mStrategy;
+    
     if (this.mStrategy != null) {
       this.off(context);
     }
@@ -70,8 +75,29 @@ export abstract class ModeManager<T extends IModeStrategy> {
     // 注意：mStrategy在这里已经更新，getVisibleSize()应该能立即返回新值
     this.on(context);
     
+    // 立即销毁旧策略对象，释放资源
+    if (oldStrategy != null && oldStrategy !== this.mStrategy) {
+      try {
+        this.destroyStrategy(oldStrategy);
+      } catch (e) {
+        console.warn('ModeManager: Failed to destroy old strategy', e);
+      }
+    }
+    
     // 添加调试日志
     console.log('ModeManager.initMode: mode=', mode, 'strategy=', this.mStrategy?.constructor?.name);
+  }
+
+  /**
+   * 销毁策略对象及其资源
+   */
+  protected destroyStrategy(strategy: T): void {
+    // 子类可以覆盖此方法以释放策略特定的资源
+    // 使用接口类型断言（ArkTS 兼容）
+    const destroyable = strategy as IDestroyable;
+    if (destroyable.destroy) {
+      destroyable.destroy();
+    }
   }
 
   /**
@@ -127,9 +153,13 @@ export abstract class ModeManager<T extends IModeStrategy> {
 
     const tmpStrategy = this.mStrategy;
     if (tmpStrategy != null && tmpStrategy.isSupport(context)) {
-      this.getGLHandler().post(() => {
+      // 改为同步执行而不是异步post，确保立即释放资源
+      // 这样可以避免GLHandler中任务堆积导致的内存泄漏
+      try {
         tmpStrategy.turnOffInGL(context);
-      });
+      } catch (e) {
+        console.warn('ModeManager.off: Failed to turn off strategy', e);
+      }
     }
   }
 
@@ -158,8 +188,14 @@ export abstract class ModeManager<T extends IModeStrategy> {
    * 销毁方法，清理所有引用防止内存泄漏
    */
   destroy(): void {
-    this.mStrategy = null;
+    // 销毁当前策略
+    if (this.mStrategy) {
+      this.destroyStrategy(this.mStrategy);
+      this.mStrategy = null;
+    }
     this.mCallback = null;
+    // 注意：不能将 mGLHandler 设为 null，因为 ArkTS 中它是非空类型
+    // 但我们清理了所有使用它的引用，GLHandler 会被正常回收
   }
 }
 

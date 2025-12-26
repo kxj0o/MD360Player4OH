@@ -312,6 +312,7 @@ export class GLThread {
        */
       this.stopEglSurfaceLocked();
       this.stopEglContextLocked();
+      this.mExited = true;  // 标记线程已退出
       console.error(TAG, `guardedRun exit: ${this}`);
     }
   }
@@ -402,10 +403,18 @@ export class GLThread {
 
   requestExitAndWait(): void {
     // 不要从GLThread线程调用此方法，否则会导致死锁！
+    // 在 ArkTS/JavaScript 单线程环境中，不能使用同步等待
+    // 只设置退出标志，让渲染循环自己检测并退出
     this.mShouldExit = true;
-    while (!this.mExited) {
-      // TODO: 在HarmonyOS中，需要使用适当的等待机制
-    }
+    // 注意：原 Android 代码使用 wait/notify，这里改为异步模式
+    // 调用者需要通过检查 mExited 来确认退出完成
+  }
+
+  /**
+   * 检查线程是否已退出
+   */
+  isExited(): boolean {
+    return this.mExited;
   }
 
   requestReleaseEglContextLocked(): void {

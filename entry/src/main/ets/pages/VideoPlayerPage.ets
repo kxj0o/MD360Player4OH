@@ -927,15 +927,29 @@ struct VideoPlayerPage {
       this.vrContext = new Context();
     });
     
-    PerformanceMonitor.measure('MDVRLibrary.with().build()', () => {
-      if (!this.videoCallback) {
-        throw new Error('videoCallback is null');
-      }
-      this.vrLibrary = MDVRLibrary.with(this.vrContext!)
-        .displayMode(MDVRLibrary.DISPLAY_MODE_NORMAL)
-        .interactiveMode(MDVRLibrary.INTERACTIVE_MODE_TOUCH) // 默认使用触摸模式
-        .asVideo(this.videoCallback)
-        .build(this.xComponentController);
+    if (!this.videoCallback) {
+      throw new Error('videoCallback is null');
+    }
+    
+    // 拆分链式调用，对每个方法进行耗时统计
+    let builder = PerformanceMonitor.measure('MDVRLibrary.with()', () => {
+      return MDVRLibrary.with(this.vrContext!);
+    });
+    
+    builder = PerformanceMonitor.measure('builder.displayMode()', () => {
+      return builder.displayMode(MDVRLibrary.DISPLAY_MODE_NORMAL);
+    });
+    
+    builder = PerformanceMonitor.measure('builder.interactiveMode()', () => {
+      return builder.interactiveMode(MDVRLibrary.INTERACTIVE_MODE_TOUCH); // 默认使用触摸模式
+    });
+    
+    builder = PerformanceMonitor.measure('builder.asVideo()', () => {
+      return builder.asVideo(this.videoCallback!);
+    });
+    
+    this.vrLibrary = PerformanceMonitor.measure('builder.build()', () => {
+      return builder.build(this.xComponentController);
     });
     
     // 初始化触摸手势状态

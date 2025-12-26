@@ -35,12 +35,15 @@ export class InteractiveModeManager extends ModeManager<AbsInteractiveStrategy> 
 
   private mParams: InteractiveModeManagerParams;
   private updateDragRunnable: UpdateDragRunnable;
+  // 预创建的任务引用，避免每次 handleDrag 创建新闭包导致无法去重
+  private dragTaskRef: (() => void) | null;
 
   constructor(mode: number, handler: MDGLHandler, params: InteractiveModeManagerParams) {
     super(mode, handler);
     this.mParams = params;
     this.mParams.glHandler = this.getGLHandler();
     this.updateDragRunnable = new UpdateDragRunnable(this);
+    this.dragTaskRef = () => this.updateDragRunnable.run();
   }
 
   protected getModes(): number[] {
@@ -98,6 +101,13 @@ export class InteractiveModeManager extends ModeManager<AbsInteractiveStrategy> 
     }
   }
 
+  override off(context: Context): void {
+    super.off(context);
+    // 关闭时只重置状态，不创建新对象
+    // UpdateDragRunnable 使用 WeakRef，会自动处理 manager 被回收的情况
+    this.updateDragRunnable.handleDrag(0, 0);  // 重置拖拽数据
+  }
+
   onPause(context: Context): void {
     this.mIsResumed = false;
     if (this.getStrategy()?.isSupport(context)) {
@@ -107,7 +117,10 @@ export class InteractiveModeManager extends ModeManager<AbsInteractiveStrategy> 
 
   handleDrag(distanceX: number, distanceY: number): boolean {
     this.updateDragRunnable.handleDrag(distanceX, distanceY);
-    this.getGLHandler().post(() => this.updateDragRunnable.run());
+    // 使用预创建的引用，GLHandler 可以去重
+    if (this.dragTaskRef) {
+      this.getGLHandler().post(this.dragTaskRef);
+    }
     return false;
   }
 
@@ -122,6 +135,7 @@ export class InteractiveModeManager extends ModeManager<AbsInteractiveStrategy> 
   override destroy(): void {
     super.destroy();
     this.updateDragRunnable.destroy();
+    this.dragTaskRef = null;  // 清理闭包引用
   }
 }
 
@@ -150,7 +164,6 @@ class UpdateDragRunnable {
       return; // manager已被回收，直接返回
     }
     const strategy = manager.getCurrentStrategy();
-    console.log(`xxx789-05 [UpdateDragRunnable.run] 在GL线程执行, distanceX=${this.distanceX}, distanceY=${this.distanceY}, strategy=${strategy?.constructor.name}`);
     strategy?.handleDrag(this.distanceX, this.distanceY);
   }
 

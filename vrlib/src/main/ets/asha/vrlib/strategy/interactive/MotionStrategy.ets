@@ -26,7 +26,7 @@ export class MotionStrategy extends AbsInteractiveStrategy implements SensorEven
   private mIsSupport: boolean | null = null;
   private readonly mMatrixLock: object = new Object();
   private isOn: boolean = false;
-  private updateSensorRunnable: () => void;
+  private updateSensorRunnable: (() => void) | null;
 
   constructor(params: InteractiveModeManagerParams) {
     super(params);
@@ -134,6 +134,20 @@ export class MotionStrategy extends AbsInteractiveStrategy implements SensorEven
     if (params?.mSensorListener != null) {
       params.mSensorListener.onAccuracyChanged(sensor, accuracy);
     }
+  }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  override destroy(): void {
+    // 先关闭传感器
+    this.isOn = false;
+    this.mRegistered = false;
+    // 清理闭包引用
+    this.updateSensorRunnable = null;
+    this.windowManager = null;
+    // 调用父类销毁
+    super.destroy();
   }
 }
 

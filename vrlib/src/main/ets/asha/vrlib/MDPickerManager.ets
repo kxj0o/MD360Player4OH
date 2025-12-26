@@ -420,10 +420,18 @@ class TouchPickerImpl implements IGestureListener {
 class EyePickerPlugin extends MDPluginAdapter {
   private pickTs: number = 0;
   private managerRef: WeakRef<MDPickerManager> | null;
+  // 预创建的任务引用，避免每次创建新闭包
+  private eyePickTaskRef: (() => void) | null;
 
   constructor(manager: MDPickerManager) {
     super();
     this.managerRef = new WeakRef(manager);
+    this.eyePickTaskRef = () => {
+      const mgr = this.managerRef?.deref();
+      if (mgr) {
+        mgr.mRayPickAsEyeRunnable.run();
+      }
+    };
   }
 
   override beforeRenderer(totalWidth: number, totalHeight: number): void {
@@ -435,7 +443,9 @@ class EyePickerPlugin extends MDPluginAdapter {
     if (manager.isEyePickEnable()) {
       const current = Date.now();
       if (current - this.pickTs > 100) {
-        MDMainHandler.sharedHandler().post(() => manager.mRayPickAsEyeRunnable.run());
+        if (this.eyePickTaskRef) {
+          MDMainHandler.sharedHandler().post(this.eyePickTaskRef);
+        }
         this.pickTs = current;
       }
     }
@@ -443,6 +453,7 @@ class EyePickerPlugin extends MDPluginAdapter {
 
   destroy(): void {
     this.managerRef = null;
+    this.eyePickTaskRef = null;
   }
 }
 

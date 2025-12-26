@@ -83,17 +83,14 @@ public:
     }
     
     virtual void SetViewport(int x, int y, int width, int height) override {
-        MD_LOGI("MDVRLibraryOH::SetViewport called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
         renderer_->SetViewport(x, y, width, height);
     }
     
     virtual void SetScissor(int x, int y, int width, int height) override {
-        MD_LOGI("MDVRLibraryOH::SetScissor called: x=%d, y=%d, width=%d, height=%d", x, y, width, height);
         renderer_->SetScissor(x, y, width, height);
     }
     
     virtual void SetScissorEnabled(bool enabled) override {
-        MD_LOGI("MDVRLibraryOH::SetScissorEnabled called: enabled=%s", enabled ? "true" : "false");
         renderer_->SetScissorEnabled(enabled);
     }
     
