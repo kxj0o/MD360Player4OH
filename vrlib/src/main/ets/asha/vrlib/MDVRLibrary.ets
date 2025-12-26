@@ -598,26 +598,94 @@ export class MDVRLibrary {
   }
 
   onDestroy(): void {
-    if (this.mTimerId !== -1) clearInterval(this.mTimerId);
-    if (this.mNapi) {
-      this.mNapi.runCmd(MD360PlayerCmd.DESTROY); // kCmdDestroy
+    // 1. 立即停止定时器，防止继续触发回调
+    if (this.mTimerId !== -1) {
+      clearInterval(this.mTimerId);
+      this.mTimerId = -1;
     }
-    this.mGLHandler?.post(() => {
-      this.fireDestroy();
-    });
-    this.mGLHandler?.markAsDestroy();
+
+    // 2. 同步执行资源清理（不使用异步post，避免任务丢失）
+    this.fireDestroy();
+
+    // 3. 通知Native层销毁
+    if (this.mNapi) {
+      this.mNapi.runCmd(MD360PlayerCmd.DESTROY);
+      this.mNapi = null;  // 释放Native引用
+    }
+
+    // 4. 清理所有manager引用，打破循环引用
+    if (this.mInteractiveModeManager) {
+      this.mInteractiveModeManager.destroy();
+      this.mInteractiveModeManager = null;
+    }
+
+    if (this.mDisplayModeManager) {
+      this.mDisplayModeManager.destroy();
+      this.mDisplayModeManager = null;
+    }
+
+    if (this.mProjectionModeManager) {
+      this.mProjectionModeManager.destroy();
+      this.mProjectionModeManager = null;
+    }
+
+    if (this.mPickerManager) {
+      this.mPickerManager.destroy();
+      this.mPickerManager = null;
+    }
+
+    if (this.mPluginManager) {
+      this.mPluginManager.destroy();
+      this.mPluginManager = null;
+    }
+
+    if (this.mTouchHelper) {
+      this.mTouchHelper.destroy();
+      this.mTouchHelper = null;
+    }
+
+    if (this.mScreenWrapper) {
+      this.mScreenWrapper.destroy();
+      this.mScreenWrapper = null;
+    }
+
+    if (this.mRenderer) {
+      this.mRenderer.destroy();
+      this.mRenderer = null;
+    }
+
+    // 5. 清理其他引用
+    this.mDirectorCameraUpdate = null;
+    this.mDirectorFilter = null;
+
+    // 6. 最后标记GLHandler销毁并清理
+    if (this.mGLHandler) {
+      this.mGLHandler.markAsDestroy();
+      this.mGLHandler = null;
+    }
   }
 
   private fireDestroy(): void {
+    // 销毁所有插件
     const plugins = this.mPluginManager?.getPlugins() || [];
     for (const plugin of plugins) {
-      plugin.destroyInGL();
+      try {
+        plugin.destroyInGL();
+      } catch (e) {
+        console.error('MDVRLibrary: Failed to destroy plugin', e);
+      }
     }
 
+    // 销毁主插件
     const mainPlugin = this.mProjectionModeManager?.getMainPlugin();
     if (mainPlugin != null) {
-      mainPlugin.destroyInGL();
+      try {
+        mainPlugin.destroyInGL();
+      } catch (e) {
+        console.error('MDVRLibrary: Failed to destroy main plugin', e);
+      }
     }
+
 
     if (this.mTexture != null) {
       this.mTexture.destroy();
@@ -659,13 +727,15 @@ export class MDVRLibrary {
 
 /**
  * 更新捏合任务类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 class UpdatePinchRunnable {
   private scale: number = 0;
-  private library: MDVRLibrary;
+  private libraryRef: WeakRef<MDVRLibrary> | null;
 
   constructor(library: MDVRLibrary) {
-    this.library = library;
+    // 使用WeakRef弱引用，避免循环引用
+    this.libraryRef = new WeakRef(library);
   }
 
   setScale(scale: number): void {
@@ -673,10 +743,18 @@ class UpdatePinchRunnable {
   }
 
   run(): void {
-    const directors = this.library.mProjectionModeManager?.getDirectors() || [];
+    const library = this.libraryRef?.deref();
+    if (!library) {
+      return; // library已被回收，直接返回
+    }
+    const directors = library.mProjectionModeManager?.getDirectors() || [];
     for (const director of directors) {
       director.setNearScale(this.scale);
     }
+  }
+
+  destroy(): void {
+    this.libraryRef = null;
   }
 }
 
@@ -949,7 +1027,7 @@ export class DirectorFilterAdapter implements IDirectorFilter {
 
 class AdvanceGestureListenerImpl implements IAdvanceGestureListener {
   private mInteractiveModeManager: InteractiveModeManager | null;
-  private updatePinchRunnable: UpdatePinchRunnable;
+  private updatePinchRunnable: UpdatePinchRunnable | null;
   private mGLHandler: MDGLHandler | null;
 
   constructor(manager: InteractiveModeManager | null, runnable: UpdatePinchRunnable, handler: MDGLHandler | null) {
@@ -963,9 +1041,19 @@ class AdvanceGestureListenerImpl implements IAdvanceGestureListener {
   }
 
   onPinch(scale: number): void {
+    if (!this.updatePinchRunnable || !this.mGLHandler) {
+      return;
+    }
     this.updatePinchRunnable.setScale(scale);
-    this.mGLHandler?.post(() => this.updatePinchRunnable.run());
+    this.mGLHandler.post(() => this.updatePinchRunnable?.run());
+  }
+
+  destroy(): void {
+    this.mInteractiveModeManager = null;
+    this.updatePinchRunnable = null;
+    this.mGLHandler = null;
   }
 }
+
 
 

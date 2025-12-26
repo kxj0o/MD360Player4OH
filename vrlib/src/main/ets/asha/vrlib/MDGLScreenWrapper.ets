@@ -20,6 +20,7 @@ export abstract class MDGLScreenWrapper {
   abstract onPause(): void;
   abstract setSurfaceId(surfaceId: string): void;
   abstract getSurfaceId(): string;
+  abstract destroy(): void;
  
   static wrap(controller: XComponentController): MDGLScreenWrapper {
     return new MDXComponentImpl(controller);
@@ -30,7 +31,7 @@ export abstract class MDGLScreenWrapper {
  * XComponent实现
  */
 class MDXComponentImpl extends MDGLScreenWrapper {
-  private controller: XComponentController;
+  private controller: XComponentController | null;
   private surfaceId: string = "";
   private renderer: MD360Renderer | null = null;
 
@@ -40,7 +41,7 @@ class MDXComponentImpl extends MDGLScreenWrapper {
   }
 
   override getView(): View {
-    return this.controller;
+    return this.controller!;
   }
 
   override setRenderer(renderer: MD360Renderer): void {
@@ -65,6 +66,12 @@ class MDXComponentImpl extends MDGLScreenWrapper {
 
   override getSurfaceId(): string {
     return this.surfaceId;
+  }
+
+  override destroy(): void {
+    this.renderer = null;
+    this.controller = null;
+    this.surfaceId = "";
   }
 }
 

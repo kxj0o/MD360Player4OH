@@ -36,15 +36,18 @@ napi_value CardboardMotionNapi::Create(napi_env env, napi_callback_info info) {
     
     // 创建策略实例 - 修复：使用完整的限定名称
     CardboardMotionStrategy::StrategyParams params;
-    auto strategy = std::make_shared<CardboardMotionStrategy>(params);
+    auto strategy = new CardboardMotionStrategy(params);
     
     // 包装为NAPI对象
     napi_value result;
     napi_create_object(env, &result);
     
-    napi_wrap(env, result, strategy.get(), 
+    napi_wrap(env, result, strategy, 
         [](napi_env env, void* data, void* hint) {
             // 自动清理
+            auto strategy = reinterpret_cast<CardboardMotionStrategy*>(data);
+            delete strategy;
+            strategy = nullptr;
         }, 
         nullptr, nullptr);
     

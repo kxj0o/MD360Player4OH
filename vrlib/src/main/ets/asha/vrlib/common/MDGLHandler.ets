@@ -42,8 +42,17 @@ export class MDGLHandler {
 
   markAsDestroy(): void {
     this.died = true;
-    this.addQueue = [];
-    this.workQueue = [];
+    // 清空所有待执行任务，避免闭包持有外部引用
+    this.addQueue.length = 0;
+    this.workQueue.length = 0;
+  }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   * 与markAsDestroy相同功能，提供统一的destroy接口
+   */
+  destroy(): void {
+    this.markAsDestroy();
   }
 }
 

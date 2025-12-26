@@ -180,6 +180,24 @@ export class MDPickerManager {
       this.mEyePickPoster.setHit(null);
     }
   }
+
+  /**
+   * 销毁方法，清理所有引用防止内存泄漏
+   */
+  destroy(): void {
+    this.mDisplayModeManager = null;
+    this.mProjectionModeManager = null;
+    this.mPluginManager = null;
+    this.mEyePickChangedListener = null;
+    this.mTouchPickListener = null;
+    // 销毁内部组件
+    this.mEyePickPoster?.destroy?.();
+    this.mTouchPickPoster?.destroy?.();
+    this.mRayPickAsTouchRunnable?.destroy?.();
+    this.mRayPickAsEyeRunnable?.destroy?.();
+    (this.mTouchPicker as TouchPickerImpl)?.destroy?.();
+    (this.mEyePicker as EyePickerPlugin)?.destroy?.();
+  }
 }
 
 /**
@@ -215,14 +233,15 @@ export class MDPickerManagerBuilder {
 
 /**
  * 触摸拾取主任务类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 export class RayPickAsTouchMainTask {
   private x: number = 0;
   private y: number = 0;
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
 
   constructor(manager: MDPickerManager) {
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
 
   setEvent(x: number, y: number): void {
@@ -231,40 +250,55 @@ export class RayPickAsTouchMainTask {
   }
 
   run(): void {
+    const manager = this.managerRef?.deref();
+    if (!manager) return;
     // 在ETS中，可以使用锁或其他同步机制
-    this.manager.rayPickAsTouch(this.x, this.y, this.manager.mDirectorContext);
+    manager.rayPickAsTouch(this.x, this.y, manager.mDirectorContext);
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
 /**
  * 眼睛拾取主任务类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 export class RayPickAsEyeMainTask {
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
 
   constructor(manager: MDPickerManager) {
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
 
   run(): void {
+    const manager = this.managerRef?.deref();
+    if (!manager) return;
     // 在ETS中，可以使用锁或其他同步机制
-    this.manager.rayPickAsEye(this.manager.mDirectorContext);
+    manager.rayPickAsEye(manager.mDirectorContext);
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
 /**
  * 眼睛拾取发布者类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 export class EyePickPoster {
   private hit: IMDHotspot | null = null;
   private timestamp: number = 0;
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
 
   constructor(manager: MDPickerManager) {
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
 
   fire(hit: IMDHotspot | null, ray: MDRay, hitPoint: MDHitPoint): void {
+    const manager = this.managerRef?.deref();
     this.setHit(hit);
 
     const event = MDHitEvent.obtain();
@@ -277,8 +311,8 @@ export class EyePickPoster {
       this.hit.onEyeHitIn(event);
     }
 
-    if (this.manager.mEyePickChangedListener != null) {
-      this.manager.mEyePickChangedListener.onHotspotHit(event);
+    if (manager?.mEyePickChangedListener != null) {
+      manager.mEyePickChangedListener.onHotspotHit(event);
     }
 
     MDHitEvent.recycle(event);
@@ -295,28 +329,39 @@ export class EyePickPoster {
 
     this.hit = hit;
   }
+
+  destroy(): void {
+    this.hit = null;
+    this.managerRef = null;
+  }
 }
 
 /**
  * 触摸拾取发布者类
+ * 使用WeakRef避免循环引用导致的内存泄漏
  */
 export class TouchPickPoster {
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
 
   constructor(manager: MDPickerManager) {
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
 
   fire(hitHotspot: IMDHotspot | null, ray: MDRay, hitPoint: MDHitPoint): void {
-    if (this.manager.mTouchPickListener != null) {
+    const manager = this.managerRef?.deref();
+    if (manager?.mTouchPickListener != null) {
       const event = MDHitEvent.obtain();
       event.setHotspot(hitHotspot);
       event.setRay(ray);
       event.setTimestamp(Date.now());
       event.setHitPoint(hitPoint);
-      this.manager.mTouchPickListener.onHotspotHit(event);
+      manager.mTouchPickListener.onHotspotHit(event);
       MDHitEvent.recycle(event);
     }
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
@@ -354,36 +399,50 @@ export class DirectorContext {
 }
 
 class TouchPickerImpl implements IGestureListener {
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
+
   constructor(manager: MDPickerManager) {
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
+
   onClick(e: MotionEvent): void {
-    this.manager.mRayPickAsTouchRunnable.setEvent(e.getX(), e.getY());
-    this.manager.mRayPickAsTouchRunnable.run();
+    const manager = this.managerRef?.deref();
+    if (!manager) return;
+    manager.mRayPickAsTouchRunnable.setEvent(e.getX(), e.getY());
+    manager.mRayPickAsTouchRunnable.run();
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
 class EyePickerPlugin extends MDPluginAdapter {
   private pickTs: number = 0;
-  private manager: MDPickerManager;
+  private managerRef: WeakRef<MDPickerManager> | null;
 
   constructor(manager: MDPickerManager) {
     super();
-    this.manager = manager;
+    this.managerRef = new WeakRef(manager);
   }
 
   override beforeRenderer(totalWidth: number, totalHeight: number): void {
+    const manager = this.managerRef?.deref();
+    if (!manager) return;
     // 在ETS中，可以使用锁或其他同步机制
-    this.manager.mDirectorContext.snapshot(this.manager.mProjectionModeManager?.getDirectors() || []);
+    manager.mDirectorContext.snapshot(manager.mProjectionModeManager?.getDirectors() || []);
 
-    if (this.manager.isEyePickEnable()) {
+    if (manager.isEyePickEnable()) {
       const current = Date.now();
       if (current - this.pickTs > 100) {
-        MDMainHandler.sharedHandler().post(() => this.manager.mRayPickAsEyeRunnable.run());
+        MDMainHandler.sharedHandler().post(() => manager.mRayPickAsEyeRunnable.run());
         this.pickTs = current;
       }
     }
+  }
+
+  destroy(): void {
+    this.managerRef = null;
   }
 }
 
